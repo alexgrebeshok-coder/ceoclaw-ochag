@@ -1,7 +1,10 @@
 {
-  "name": "pm-dashboard",
+  "name": "ceoclaw-dashboard",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/engine"
+  ],
   "scripts": {
     "dev": "next dev -p 3000",
     "tauri": "tauri",
@@ -57,10 +60,6 @@
     "test:e2e:ui": "node ./scripts/run-e2e.mjs --ui",
     "test:e2e:debug": "node ./scripts/run-e2e.mjs --debug",
     "test:unit": "./scripts/run-unit-tests.sh",
-    "daemon": "tsx daemon/index.ts",
-    "daemon:install": "tsx daemon/index.ts install",
-    "daemon:uninstall": "tsx daemon/index.ts uninstall",
-    "daemon:status": "tsx daemon/index.ts status",
     "prisma:merge": "tsx tools/prisma-merge/index.ts",
     "workspace:typecheck": "pnpm -r run typecheck",
     "workspace:build": "pnpm -r run build"

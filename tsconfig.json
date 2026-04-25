@@ -12,15 +12,7 @@
     "paths": {
       "@/*": ["./*"],
       "@ceoclaw/engine": ["./packages/engine/src/index.ts"],
-      "@ceoclaw/engine/*": ["./packages/engine/src/*"],
-      "@ceoclaw/business": ["./packages/business/src/index.ts"],
-      "@ceoclaw/business/*": ["./packages/business/src/*"],
-      "@ochag/family": ["./packages/ochag/src/index.ts"],
-      "@ochag/family/*": ["./packages/ochag/src/*"],
-      "@freeclaude/coder": ["./packages/freeclaude/src/index.ts"],
-      "@freeclaude/coder/*": ["./packages/freeclaude/src/*"],
-      "@ceoclaw/ui": ["./packages/ui/src/index.ts"],
-      "@ceoclaw/ui/*": ["./packages/ui/src/*"]
+      "@ceoclaw/engine/*": ["./packages/engine/src/*"]
     },
     "plugins": [{ "name": "next" }],
     "resolveJsonModule": true,

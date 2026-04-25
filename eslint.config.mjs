@@ -52,33 +52,19 @@ const eslintConfig = [
     ],
   },
 
-  // ─── Boundary rules: enforce one-directional dependencies ────────────────
-  // engine ← business | ochag | freeclaude | ui (never engine → product)
+  // ─── Boundary rules: embedded engine stays isolated from dashboard code ───
   {
     plugins: { boundaries },
     settings: {
       "boundaries/elements": [
         { type: "engine",     pattern: "packages/engine/src/**" },
-        { type: "business",   pattern: "packages/business/src/**" },
-        { type: "ochag",      pattern: "packages/ochag/src/**" },
-        { type: "freeclaude", pattern: "packages/freeclaude/src/**" },
-        { type: "ui",         pattern: "packages/ui/src/**" },
       ],
     },
     rules: {
       "boundaries/element-types": ["error", {
         default: "disallow",
         rules: [
-          // engine can only import itself and ui-primitives (no product deps)
           { from: "engine",     allow: ["engine"] },
-          // business can use engine + ui
-          { from: "business",   allow: ["engine", "ui", "business"] },
-          // ochag can use engine + ui
-          { from: "ochag",      allow: ["engine", "ui", "ochag"] },
-          // freeclaude can use engine
-          { from: "freeclaude", allow: ["engine", "freeclaude"] },
-          // ui has no business-domain deps
-          { from: "ui",         allow: ["ui"] },
         ],
       }],
     },
