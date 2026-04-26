@@ -27,6 +27,8 @@ export interface ManagedProcess {
   exitCode?: number;
   stdoutBuf: string[];
   stderrBuf: string[];
+  stdoutRemainder: string;
+  stderrRemainder: string;
   child: ChildProcess;
   timeoutHandle?: ReturnType<typeof setTimeout>;
   memoryLimitMB: number;
@@ -92,6 +94,28 @@ export class ProcessManager extends EventEmitter {
     this.maxBufferLines = opts.maxBufferLines ?? 1000;
   }
 
+  private appendOutput(buffer: string[], chunk: Buffer, remainder: string): string {
+    const parts = `${remainder}${chunk.toString()}`.split(/\r?\n/);
+    const nextRemainder = parts.pop() ?? '';
+
+    if (parts.length > 0) {
+      buffer.push(...parts.filter((line) => line.length > 0));
+      if (buffer.length > this.maxBufferLines) {
+        buffer.splice(0, buffer.length - this.maxBufferLines);
+      }
+    }
+
+    return nextRemainder;
+  }
+
+  private flushRemainder(buffer: string[], remainder: string): void {
+    if (remainder.length === 0) return;
+    buffer.push(remainder);
+    if (buffer.length > this.maxBufferLines) {
+      buffer.splice(0, buffer.length - this.maxBufferLines);
+    }
+  }
+
   /**
    * Spawn a background process. Returns its PID immediately.
    */
@@ -129,6 +153,8 @@ export class ProcessManager extends EventEmitter {
       status: 'running',
       stdoutBuf: [],
       stderrBuf: [],
+      stdoutRemainder: '',
+      stderrRemainder: '',
       child,
       memoryLimitMB,
     };
@@ -137,26 +163,28 @@ export class ProcessManager extends EventEmitter {
 
     // Capture stdout line-by-line with rolling buffer
     child.stdout?.on('data', (chunk: Buffer) => {
-      const lines = chunk.toString().split('\n');
-      for (const line of lines) {
-        if (line === '') continue;
-        managed.stdoutBuf.push(line);
-        if (managed.stdoutBuf.length > this.maxBufferLines) {
-          managed.stdoutBuf.shift();
-        }
-      }
+      managed.stdoutRemainder = this.appendOutput(
+        managed.stdoutBuf,
+        chunk,
+        managed.stdoutRemainder
+      );
+    });
+    child.stdout?.on('close', () => {
+      this.flushRemainder(managed.stdoutBuf, managed.stdoutRemainder);
+      managed.stdoutRemainder = '';
     });
 
     // Capture stderr line-by-line with rolling buffer
     child.stderr?.on('data', (chunk: Buffer) => {
-      const lines = chunk.toString().split('\n');
-      for (const line of lines) {
-        if (line === '') continue;
-        managed.stderrBuf.push(line);
-        if (managed.stderrBuf.length > this.maxBufferLines) {
-          managed.stderrBuf.shift();
-        }
-      }
+      managed.stderrRemainder = this.appendOutput(
+        managed.stderrBuf,
+        chunk,
+        managed.stderrRemainder
+      );
+    });
+    child.stderr?.on('close', () => {
+      this.flushRemainder(managed.stderrBuf, managed.stderrRemainder);
+      managed.stderrRemainder = '';
     });
 
     // Schedule timeout
@@ -191,12 +219,16 @@ export class ProcessManager extends EventEmitter {
         clearTimeout(managed.timeoutHandle);
         managed.timeoutHandle = undefined;
       }
-      // Only update status if not already set to timeout/killed
+      managed.exitCode = code ?? undefined;
+      logger.debug('[process-manager] Process exit observed', { pid, code, signal, status: managed.status });
+    });
+
+    child.on('close', (code, signal) => {
       if (managed.status === 'running') {
         managed.status = signal ? 'killed' : 'exited';
       }
       managed.exitCode = code ?? undefined;
-      logger.debug('[process-manager] Process exited', { pid, code, signal, status: managed.status });
+      logger.debug('[process-manager] Process closed', { pid, code, signal, status: managed.status });
     });
 
     child.on('error', (err) => {
