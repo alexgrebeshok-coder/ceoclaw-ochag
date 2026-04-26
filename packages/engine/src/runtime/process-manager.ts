@@ -27,8 +27,6 @@ export interface ManagedProcess {
   exitCode?: number;
   stdoutBuf: string[];
   stderrBuf: string[];
-  stdoutRemainder: string;
-  stderrRemainder: string;
   child: ChildProcess;
   timeoutHandle?: ReturnType<typeof setTimeout>;
   memoryLimitMB: number;
@@ -94,26 +92,33 @@ export class ProcessManager extends EventEmitter {
     this.maxBufferLines = opts.maxBufferLines ?? 1000;
   }
 
-  private appendOutput(buffer: string[], chunk: Buffer, remainder: string): string {
-    const parts = `${remainder}${chunk.toString()}`.split(/\r?\n/);
-    const nextRemainder = parts.pop() ?? '';
+  private pushBufferedLine(target: string[], line: string): void {
+    if (line === '') {
+      return;
+    }
 
-    if (parts.length > 0) {
-      buffer.push(...parts.filter((line) => line.length > 0));
-      if (buffer.length > this.maxBufferLines) {
-        buffer.splice(0, buffer.length - this.maxBufferLines);
-      }
+    target.push(line);
+    if (target.length > this.maxBufferLines) {
+      target.shift();
+    }
+  }
+
+  private appendChunk(target: string[], chunk: string | Buffer, remainder: string): string {
+    const text = remainder + String(chunk);
+    const normalized = text.replace(/\r\n/g, '\n');
+    const lines = normalized.split('\n');
+    const nextRemainder = lines.pop() ?? '';
+
+    for (const line of lines) {
+      this.pushBufferedLine(target, line);
     }
 
     return nextRemainder;
   }
 
-  private flushRemainder(buffer: string[], remainder: string): void {
-    if (remainder.length === 0) return;
-    buffer.push(remainder);
-    if (buffer.length > this.maxBufferLines) {
-      buffer.splice(0, buffer.length - this.maxBufferLines);
-    }
+  private flushRemainder(target: string[], remainder: string): string {
+    this.pushBufferedLine(target, remainder.replace(/\r$/, ''));
+    return '';
   }
 
   /**
@@ -153,38 +158,29 @@ export class ProcessManager extends EventEmitter {
       status: 'running',
       stdoutBuf: [],
       stderrBuf: [],
-      stdoutRemainder: '',
-      stderrRemainder: '',
       child,
       memoryLimitMB,
     };
 
     this.processes.set(pid, managed);
 
+    let stdoutRemainder = '';
+    let stderrRemainder = '';
+
     // Capture stdout line-by-line with rolling buffer
-    child.stdout?.on('data', (chunk: Buffer) => {
-      managed.stdoutRemainder = this.appendOutput(
-        managed.stdoutBuf,
-        chunk,
-        managed.stdoutRemainder
-      );
+    child.stdout?.on('data', (chunk) => {
+      stdoutRemainder = this.appendChunk(managed.stdoutBuf, chunk, stdoutRemainder);
     });
-    child.stdout?.on('close', () => {
-      this.flushRemainder(managed.stdoutBuf, managed.stdoutRemainder);
-      managed.stdoutRemainder = '';
+    child.stdout?.on('end', () => {
+      stdoutRemainder = this.flushRemainder(managed.stdoutBuf, stdoutRemainder);
     });
 
     // Capture stderr line-by-line with rolling buffer
-    child.stderr?.on('data', (chunk: Buffer) => {
-      managed.stderrRemainder = this.appendOutput(
-        managed.stderrBuf,
-        chunk,
-        managed.stderrRemainder
-      );
+    child.stderr?.on('data', (chunk) => {
+      stderrRemainder = this.appendChunk(managed.stderrBuf, chunk, stderrRemainder);
     });
-    child.stderr?.on('close', () => {
-      this.flushRemainder(managed.stderrBuf, managed.stderrRemainder);
-      managed.stderrRemainder = '';
+    child.stderr?.on('end', () => {
+      stderrRemainder = this.flushRemainder(managed.stderrBuf, stderrRemainder);
     });
 
     // Schedule timeout
@@ -220,15 +216,17 @@ export class ProcessManager extends EventEmitter {
         managed.timeoutHandle = undefined;
       }
       managed.exitCode = code ?? undefined;
-      logger.debug('[process-manager] Process exit observed', { pid, code, signal, status: managed.status });
     });
 
     child.on('close', (code, signal) => {
+      stdoutRemainder = this.flushRemainder(managed.stdoutBuf, stdoutRemainder);
+      stderrRemainder = this.flushRemainder(managed.stderrBuf, stderrRemainder);
+
       if (managed.status === 'running') {
         managed.status = signal ? 'killed' : 'exited';
       }
-      managed.exitCode = code ?? undefined;
-      logger.debug('[process-manager] Process closed', { pid, code, signal, status: managed.status });
+      managed.exitCode = code ?? managed.exitCode;
+      logger.debug('[process-manager] Process exited', { pid, code, signal, status: managed.status });
     });
 
     child.on('error', (err) => {
