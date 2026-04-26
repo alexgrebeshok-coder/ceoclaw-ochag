@@ -108,6 +108,8 @@ jobs:
       - name: Apply Prisma migrations
         run: npx prisma migrate deploy
       - name: Build application for smoke tests
+        env:
+          NODE_OPTIONS: --max_old_space_size=4096
         run: npm run build
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
