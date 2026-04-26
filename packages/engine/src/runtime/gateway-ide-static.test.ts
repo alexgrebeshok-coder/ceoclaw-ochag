@@ -151,12 +151,14 @@ describe('Real IDE source files', () => {
   });
 
   it('index.html contains "Pyrfor IDE" title', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { readFileSync } = require('fs');
     const html = readFileSync(pathModule.join(ideSourceDir, 'index.html'), 'utf-8');
     expect(html).toContain('Pyrfor IDE');
   });
 
   it('index.html contains Monaco loader script tag', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { readFileSync } = require('fs');
     const html = readFileSync(pathModule.join(ideSourceDir, 'index.html'), 'utf-8');
     expect(html).toContain('monaco-editor');

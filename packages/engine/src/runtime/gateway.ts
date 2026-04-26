@@ -499,7 +499,7 @@ export function createRuntimeGateway(deps: GatewayDeps): GatewayHandle {
       try {
         let sessionsCount = 0;
         // TODO: wire LLM cost accumulator (#dashboard-cost)
-        let costToday: number | null = null;
+        const costToday: number | null = null;
         try {
           const rStats = (runtime as unknown as { getStats?: () => { sessions?: { active?: number } } }).getStats?.();
           sessionsCount = rStats?.sessions?.active ?? 0;

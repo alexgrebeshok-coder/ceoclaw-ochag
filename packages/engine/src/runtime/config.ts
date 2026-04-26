@@ -1,4 +1,4 @@
-// @ts-nocheck-off
+// ts-nocheck-off
 /**
  * RuntimeConfig — persistent JSON config for Pyrfor runtime.
  *

@@ -1,6 +1,7 @@
 import { logger } from '../../observability/logger';
 
 export class LiveActivity {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   private bot: { api: { sendMessage: Function; editMessageText: Function; deleteMessage: Function } };
   private chatId: number;
   private minIntervalMs: number;

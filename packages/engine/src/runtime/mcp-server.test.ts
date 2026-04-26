@@ -17,6 +17,7 @@ const { MockStdioServerTransport, getLastTransport } = vi.hoisted(() => {
     this.onclose = undefined as (() => void) | undefined;
     this.onerror = undefined as ((e: Error) => void) | undefined;
     this.onmessage = undefined as ((msg: unknown) => void) | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     lastInstance = this;
   }
 

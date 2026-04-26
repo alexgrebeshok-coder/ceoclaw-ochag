@@ -249,7 +249,7 @@ export function createFcSkillWriter(opts?: SkillWriterOptions): SkillWriter {
   let _fs: SkillWriterFs | null = opts?.fs ?? null;
   const getFs = (): SkillWriterFs => {
     if (_fs) return _fs;
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fsp = require('fs').promises as SkillWriterFs;
     _fs = fsp;
     return _fs;

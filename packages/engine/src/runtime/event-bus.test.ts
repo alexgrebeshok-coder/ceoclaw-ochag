@@ -230,6 +230,7 @@ describe('onPattern', () => {
 
   it('auth.* does NOT match auth.login.extra (two dots)', async () => {
     // `auth.*` → `[^.]+` so it won't cross a dot boundary
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
     const bus = createEventBus<{ 'auth.login.extra': {} }>({ clock: () => 1, logger: () => undefined });
     const handler = vi.fn();
     bus.onPattern('auth.*', handler);

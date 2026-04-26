@@ -82,6 +82,7 @@ function getDefaultEmbeddingsPath(): string {
 export function loadFcMemorySnapshot(
   opts: Pick<FcMemorySyncOptions, 'memoryPath' | 'embeddingsPath' | 'fs' | 'now'>,
 ): FcMemorySnapshot {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const fs = opts.fs ?? require('fs');
   const now = opts.now ?? (() => Date.now());
   

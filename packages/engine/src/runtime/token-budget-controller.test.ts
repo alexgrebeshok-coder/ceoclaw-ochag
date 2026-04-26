@@ -253,7 +253,7 @@ describe('window math', () => {
     const NOW = Date.UTC(2024, 5, 15, 12, 0, 0); // noon
     vi.setSystemTime(NOW);
 
-    let now = NOW;
+    const now = NOW;
     const ctrl = createTokenBudgetController({
       storePath: storePath('w1'),
       flushDebounceMs: 99_999,
@@ -275,7 +275,7 @@ describe('window math', () => {
     const TODAY = Date.UTC(2024, 5, 15, 10, 0, 0);
     vi.setSystemTime(TODAY);
 
-    let now = TODAY;
+    const now = TODAY;
     const ctrl = createTokenBudgetController({
       storePath: storePath('w2'),
       flushDebounceMs: 99_999,
@@ -297,7 +297,7 @@ describe('window math', () => {
     const NOW = Date.UTC(2024, 5, 15, 10, 0, 0); // June 15
     vi.setSystemTime(NOW);
 
-    let now = NOW;
+    const now = NOW;
     const ctrl = createTokenBudgetController({
       storePath: storePath('w3'),
       flushDebounceMs: 99_999,
@@ -337,7 +337,7 @@ describe('window math', () => {
     const NOW = Date.UTC(2024, 5, 15, 14, 0, 0);
     vi.setSystemTime(NOW);
 
-    let now = NOW;
+    const now = NOW;
     const ctrl = createTokenBudgetController({
       storePath: storePath('w5'),
       flushDebounceMs: 99_999,

@@ -100,7 +100,7 @@ describe('pyrfor-fc-plan-act', () => {
 
   it('planModel and actModel are propagated to respective calls', async () => {
     const calls: string[] = [];
-    let callCount = 0;
+    const callCount = 0;
     const fcRunner = vi.fn((opts: FCRunOptions): FCHandle => {
       calls.push(opts.model ?? '');
       return makeHandle(makeEnvelope({ costUsd: 0.01 }));

@@ -117,7 +117,7 @@ describe('update()', () => {
   it('debounces rapid updates into a single editMessageText with the latest text', async () => {
     const { api, calls } = makeMockApi();
     // Use controllable now()
-    let fakeNow = 0;
+    const fakeNow = 0;
     const r = makeReporter({ api, editDebounceMs: 200, now: () => fakeNow });
 
     await r.start('Initial');

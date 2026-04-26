@@ -188,13 +188,12 @@ export async function withRetry<T>(
 
       // Sleep with outer-signal cancellation support.
       await new Promise<void>((resolve, reject) => {
-        let handle: unknown;
         const onAbort = () => {
           clearTimer(handle);
           reject(outerSignal!.reason ?? new DOMException('Aborted', 'AbortError'));
         };
 
-        handle = setTimer(() => {
+        const handle = setTimer(() => {
           outerSignal?.removeEventListener('abort', onAbort);
           resolve();
         }, delayMs);

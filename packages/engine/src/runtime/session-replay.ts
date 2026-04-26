@@ -63,7 +63,7 @@ export function createSessionRecorder(opts: SessionRecorderOpts) {
 
   const filePath = path.join(storeDir, `${sessionId}.jsonl`);
 
-  let buffer: ReplayEvent[] = [];
+  const buffer: ReplayEvent[] = [];
   let totalFlushed = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;

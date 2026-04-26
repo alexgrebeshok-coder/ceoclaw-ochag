@@ -165,6 +165,7 @@ export class TrajectoryRecorder {
     let cancelled = false;
 
     this._activeCount++;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const recorder = this;
 
     return {

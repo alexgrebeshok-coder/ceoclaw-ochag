@@ -199,7 +199,7 @@ function chunkText(text: string, maxLen: number): string[] {
     // Check if there's a fenced code block that starts within our window.
     // If so, we must not break inside it.
     const fenceStartRe = /```/g;
-    let fenceOpens: number[] = [];
+    const fenceOpens: number[] = [];
     let fm: RegExpExecArray | null;
     while ((fm = fenceStartRe.exec(window)) !== null) {
       fenceOpens.push(fm.index);

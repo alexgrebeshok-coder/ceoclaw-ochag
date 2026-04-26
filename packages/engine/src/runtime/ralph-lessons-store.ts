@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { promises as fsp, existsSync, readdirSync, readFileSync } from 'fs';
+import { promises as fsp, existsSync, readdirSync, readFileSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'fs';
 import path from 'path';
 
 export interface LessonEntry {
@@ -147,9 +147,9 @@ export function createLessonsStore(opts?: LessonsStoreOptions): LessonsStore {
     const archiveDir = path.join(dir, 'archive');
     try {
       if (!existsSync(archiveDir)) {
-        require('fs').mkdirSync(archiveDir, { recursive: true });
+        mkdirSync(archiveDir, { recursive: true });
       }
-      require('fs').renameSync(path.join(dir, oldest), path.join(archiveDir, oldest));
+      renameSync(path.join(dir, oldest), path.join(archiveDir, oldest));
       // Re-parse remaining files
       loadInternal();
     } catch {
@@ -175,7 +175,7 @@ export function createLessonsStore(opts?: LessonsStoreOptions): LessonsStore {
 
     // Ensure dir exists synchronously
     try {
-      require('fs').mkdirSync(dir, { recursive: true });
+      mkdirSync(dir, { recursive: true });
     } catch {
       // ignore
     }
@@ -184,7 +184,7 @@ export function createLessonsStore(opts?: LessonsStoreOptions): LessonsStore {
       const filePath = path.join(dir, fileName);
       const content = fileEntries.map(serializeEntry).join('\n');
       try {
-        require('fs').writeFileSync(filePath, content, 'utf8');
+        writeFileSync(filePath, content, 'utf8');
       } catch {
         // ignore
       }
@@ -265,7 +265,7 @@ export function createLessonsStore(opts?: LessonsStoreOptions): LessonsStore {
       }
       for (const file of files) {
         try {
-          require('fs').unlinkSync(path.join(dir, file));
+          unlinkSync(path.join(dir, file));
         } catch {
           // ignore
         }
