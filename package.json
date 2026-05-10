@@ -43,6 +43,8 @@
     "test:http": "./scripts/smoke.sh",
     "test:postdeploy:smoke": "npm run smoke:postdeploy",
     "test:legacy:http": "./scripts/run-legacy-http-tests.sh",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
     "db:seed": "prisma db seed",
     "seed:auth": "tsx prisma/seed-auth.ts",
     "seed:preview-auth": "tsx prisma/seed-preview-auth.ts",

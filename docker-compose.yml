@@ -1,0 +1,34 @@
+# Local PostgreSQL for CEOClaw development.
+#
+# From repo root:
+#   docker compose up -d
+#
+# Then in `.env` (or `.env.local` overrides):
+#   DATABASE_URL=postgresql://ceoclaw:ceoclaw_local_dev@localhost:5432/ceoclaw
+#   DIRECT_URL=postgresql://ceoclaw:ceoclaw_local_dev@localhost:5432/ceoclaw
+#
+# Apply schema and optional demo data:
+#   pnpm exec prisma migrate deploy
+#   pnpm exec tsx prisma/seed-demo.ts
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ceoclaw-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ceoclaw
+      POSTGRES_PASSWORD: ceoclaw_local_dev
+      POSTGRES_DB: ceoclaw
+    volumes:
+      - ceoclaw_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ceoclaw -d ceoclaw"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ceoclaw_pgdata:
