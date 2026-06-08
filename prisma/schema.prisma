@@ -1086,12 +1086,14 @@ model WorkspaceMembership {
   workspaceId  String
   membershipId String
   role         String?
+  roleId       String?
   createdAt    DateTime   @default(now())
   membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   workspace    Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, membershipId])
   @@index([membershipId])
+  @@index([roleId])
 }
 
 model Approval {
@@ -1650,16 +1652,73 @@ model AgentSecret {
 }
 
 model PermissionGrant {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   agentId   String
   resource  String // "project", "task", "risk", "expense", "report", "*"
   action    String // "read", "write", "delete", "*"
-  scope     String   @default("") // optional projectId or "*" for all
-  createdAt DateTime @default(now())
-  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  scope     String    @default("") // optional projectId or "*" for all
+  expiresAt DateTime? // null = never expires
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
+  agent     Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
 
   @@unique([agentId, resource, action, scope])
   @@index([agentId])
+  @@index([resource, action])
+  @@index([expiresAt])
+}
+
+// =====================================================
+// Phase 4.1: Audit Log + Enhanced RBAC
+// =====================================================
+
+model Audit {
+  id           String   @id @default(cuid())
+  timestamp    DateTime @default(now())
+  actorId      String? // null for system/anonymous events
+  actorType    String? // "user", "agent", "system"
+  actorEmail   String?
+  action       String // "login", "project:create", "system:api_request", ...
+  resourceType String // "user", "project", "task", "ai", "*"
+  resourceId   String?
+  projectId    String?
+  workspaceId  String?  @default("executive")
+  ipAddress    String?
+  userAgent    String?
+  metadata     Json?
+  status       String   @default("success") // "success", "failure", "pending"
+  errorMessage String?
+  resultJson   Json?
+  costCents    Int?     @default(0)
+  sessionToken String?
+  agentId      String?
+
+  @@index([timestamp])
+  @@index([actorId, timestamp])
+  @@index([action, timestamp])
+  @@index([resourceType, resourceId, timestamp])
+  @@index([projectId, timestamp])
+  @@index([workspaceId, timestamp])
+  @@index([status, timestamp])
+  @@index([ipAddress])
+}
+
+model Role {
+  id             String   @id @default(cuid())
+  name           String // "Admin", "Project Manager", ...
+  slug           String   @unique // "admin", "pm", "foreman", "engineer", "viewer", "external"
+  description    String?
+  organizationId String?
+  workspaceId    String?  @default("executive")
+  permissions    String[] @default([]) // ["project:read", "task:*", "*"]
+  isDefault      Boolean  @default(false)
+  isSystem       Boolean  @default(false) // system roles cannot be modified
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@index([slug])
+  @@index([organizationId, isSystem])
+  @@index([workspaceId, isSystem])
 }
 
 model DeadLetterJob {
@@ -1711,17 +1770,17 @@ model FamilyMember {
 }
 
 model FamilyEvent {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   familyAccountId String
   title           String
   description     String?
   startAt         DateTime
   endAt           DateTime?
-  isRecurring     Boolean  @default(false)
+  isRecurring     Boolean   @default(false)
   rrule           String?
   createdByUserId String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model FamilyReminder {

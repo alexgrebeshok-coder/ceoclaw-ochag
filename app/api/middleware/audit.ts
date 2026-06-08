@@ -37,11 +37,11 @@ export function withAudit<T extends { req: NextRequest; context: AuditContext }>
 ) {
   return async (req: NextRequest): Promise<NextResponse> => {
     const startTime = Date.now();
+    // Get audit context from request (set by auth middleware).
+    // Declared outside the try so the catch block can reference it.
+    const auditContext = getAuditContextFromRequest(req);
 
     try {
-      // Get audit context from request (set by auth middleware)
-      const auditContext = getAuditContextFromRequest(req);
-
       // Call the actual handler
       const response = await handler(req, auditContext);
 
@@ -99,11 +99,11 @@ export function withAuditOperation<T extends { req: NextRequest; context: AuditC
 ) {
   return async (req: NextRequest): Promise<NextResponse> => {
     const startTime = Date.now();
+    // Get audit context from request.
+    // Declared outside the try so the catch block can reference it.
+    const auditContext = getAuditContextFromRequest(req);
 
     try {
-      // Get audit context from request
-      const auditContext = getAuditContextFromRequest(req);
-
       // Parse request body
       const input = await req.json();
 

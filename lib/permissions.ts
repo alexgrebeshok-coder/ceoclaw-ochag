@@ -110,22 +110,17 @@ export class PermissionManager {
    * Get actor's roles and workspace memberships
    */
   private static async getActorMemberships(actorId: string, actorType: ActorType) {
-    if (actorType === 'user') {
-      return await prisma.workspaceMembership.findMany({
-        where: { userId: actorId },
-        include: {
-          role: true,
-        },
-      });
-    } else {
-      // For agents
-      return await prisma.agent.findUnique({
-        where: { id: actorId },
-        include: {
-          permissionGrants: true,
-        },
-      });
+    // Agents don't have workspace memberships/roles — their access comes from
+    // dynamic PermissionGrants (see getDynamicGrants). Return an empty list so
+    // callers can iterate uniformly.
+    if (actorType !== 'user') {
+      return [];
     }
+
+    // WorkspaceMembership links to a user through Membership, so filter via the relation.
+    return await prisma.workspaceMembership.findMany({
+      where: { membership: { userId: actorId } },
+    });
   }
 
   /**
@@ -144,9 +139,10 @@ export class PermissionManager {
         resource: this.getResourceType(action),
         action: this.getAction(action),
         scope: resourceId || '*',
-        expiresAt: {
-          gt: new Date(),
-        },
+        OR: [
+          { expiresAt: null }, // never expires
+          { expiresAt: { gt: new Date() } },
+        ],
       },
     });
   }
@@ -208,9 +204,6 @@ export class PermissionManager {
       where: { id: membershipId },
       data: {
         roleId: roleId,
-      },
-      include: {
-        role: true,
       },
     });
   }
