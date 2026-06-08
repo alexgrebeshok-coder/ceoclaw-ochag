@@ -84,6 +84,9 @@ export class PermissionManager {
     resourceId?: string
   ): boolean {
     for (const permission of permissions) {
+      // A bare "*" grants everything (e.g. a custom super-role).
+      if (permission === '*') return true;
+
       const [resource, action] = permission.split(':');
 
       // Wildcard permissions
@@ -315,6 +318,9 @@ export const PermissionUtils = {
    * Check if permission wildcard matches
    */
   matchesWildcard(permission: string, requiredResource: string, requiredAction: string): boolean {
+    // A bare "*" grants everything.
+    if (permission === '*') return true;
+
     const [resource, action] = permission.split(':');
 
     if (action === '*') {
