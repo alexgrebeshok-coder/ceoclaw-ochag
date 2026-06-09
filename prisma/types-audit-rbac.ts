@@ -77,6 +77,7 @@ export interface AuditLogInput {
   agentId?: string;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentional wrapper for future computed fields
 export interface AuditLogWithPrisma extends Prisma.AuditGetPayload<{}> {
   // Extend with computed fields if needed
 }
@@ -104,6 +105,7 @@ export interface RoleInput {
   isSystem?: boolean;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentional wrapper for future computed fields
 export interface RoleWithPermissions extends Prisma.RoleGetPayload<{}> {
   // May include computed permissions from member membership
 }
@@ -123,6 +125,7 @@ export interface PermissionGrantInput {
   expiresAt?: Date;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentional wrapper for future computed fields
 export interface PermissionGrantWithMetadata extends Prisma.PermissionGrantGetPayload<{}> {
   // May include computed role permissions
 }
