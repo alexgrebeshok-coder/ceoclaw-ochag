@@ -5,7 +5,7 @@
   "crons": [
     {
       "path": "/api/orchestration/heartbeat/run-due",
-      "schedule": "* * * * *"
+      "schedule": "0 0 * * *"
     },
     {
       "path": "/api/retention/telegram-morning-brief/run-due",
