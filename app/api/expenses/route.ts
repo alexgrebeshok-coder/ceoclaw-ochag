@@ -2,6 +2,9 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
+import { AuditLogger } from "@/lib/audit";
+import { jsonError } from "@/lib/server/api-utils";
+import { PermissionManager } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -103,6 +106,17 @@ export async function POST(request: NextRequest) {
     return authResult;
   }
 
+  // Granular RBAC (пилот): create расхода (Фаза 2 §5.2). Coarse MANAGE_TASKS уже прошёл.
+  const granularAllowed = await PermissionManager.canPerform(
+    authResult.accessProfile.userId,
+    "expense:create",
+    undefined,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   const runtime = getServerRuntimeState();
   if (!runtime.databaseConfigured) {
     return databaseUnavailable(runtime.dataMode);
@@ -137,6 +151,19 @@ export async function POST(request: NextRequest) {
           select: { id: true, name: true },
         },
       },
+    });
+
+    // Audit: create расхода (Фаза 2 §5.2). projectId из созданной записи.
+    await AuditLogger.logWithActor({
+      action: "expense:create",
+      resourceType: "expense",
+      resourceId: expense.id,
+      projectId: expense.projectId,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+      resultJson: { amount: expense.amount, status: expense.status },
     });
 
     return NextResponse.json(expense, { status: 201 });

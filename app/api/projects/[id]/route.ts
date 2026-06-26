@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
+import { AuditLogger } from "@/lib/audit";
+import { jsonError } from "@/lib/server/api-utils";
+import { PermissionManager } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -141,14 +144,25 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
     return authResult;
   }
 
+  const { id } = await params;
+
+  // Granular RBAC (пилот): update требует resourceId = id проекта (Фаза 2 §5.2).
+  const granularAllowed = await PermissionManager.canUpdate(
+    authResult.accessProfile.userId,
+    "project",
+    id,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   try {
     const runtime = getServerRuntimeState();
 
         if (!runtime.databaseConfigured) {
       return databaseUnavailable(runtime.dataMode);
     }
-
-    const { id } = await params;
     const parsed = await validateBody(request, updateProjectSchema);
     if (isValidationError(parsed)) {
       return parsed;
@@ -229,6 +243,19 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
       },
     });
 
+    // Audit: update проекта (Фаза 2 §5.2). logWithActor swallow'ит ошибки.
+    await AuditLogger.logWithActor({
+      action: "project:update",
+      resourceType: "project",
+      resourceId: project.id,
+      projectId: project.id,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+      resultJson: { name: project.name },
+    });
+
     return NextResponse.json({
       ...mapProjectRecord(project),
       progress: calculateProjectProgress({
@@ -255,6 +282,19 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
     return authResult;
   }
 
+  const { id } = await params;
+
+  // Granular RBAC (пилот): delete проекта (Фаза 2 §5.2).
+  const granularAllowed = await PermissionManager.canDelete(
+    authResult.accessProfile.userId,
+    "project",
+    id,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   try {
     const runtime = getServerRuntimeState();
 
@@ -262,7 +302,18 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
       return databaseUnavailable(runtime.dataMode);
     }
 
-    const { id } = await params;
+    // Audit ДО удаления — id ещё валиден (Фаза 2 §5.2.3). logWithActor swallow'ит ошибки.
+    await AuditLogger.logWithActor({
+      action: "project:delete",
+      resourceType: "project",
+      resourceId: id,
+      projectId: id,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+    });
+
     await prisma.project.delete({
       where: { id },
     });

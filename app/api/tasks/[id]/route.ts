@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
+import { AuditLogger } from "@/lib/audit";
+import { jsonError } from "@/lib/server/api-utils";
+import { PermissionManager } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -114,6 +117,20 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
     return authResult;
   }
 
+  const { id } = await params;
+
+  // Granular RBAC (пилот): update задачи. Coarse VIEW_TASKS проходит даже для read-only
+  // ролей — здесь granular даёт точность, которой нет у coarse (Фаза 2 §5.2 / §1.4).
+  const granularAllowed = await PermissionManager.canUpdate(
+    authResult.accessProfile.userId,
+    "task",
+    id,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   try {
     const runtime = getServerRuntimeState();
 
@@ -121,7 +138,6 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
       return databaseUnavailable(runtime.dataMode);
     }
 
-    const { id } = await params;
     const parsed = await validateBody(request, updateTaskSchema);
     if (isValidationError(parsed)) {
       return parsed;
@@ -199,6 +215,19 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
       },
     });
 
+    // Audit: update задачи (Фаза 2 §5.2). logWithActor swallow'ит ошибки.
+    await AuditLogger.logWithActor({
+      action: "task:update",
+      resourceType: "task",
+      resourceId: task.id,
+      projectId: task.projectId,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+      resultJson: { title: task.title, status: task.status },
+    });
+
     return NextResponse.json({
       ...task,
       project: task.project,
@@ -221,6 +250,20 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
     return authResult;
   }
 
+  const { id } = await params;
+
+  // Granular RBAC (пилот): delete задачи. Coarse VIEW_TASKS проходит для read-only —
+  // granular блокирует (Фаза 2 §5.2).
+  const granularAllowed = await PermissionManager.canDelete(
+    authResult.accessProfile.userId,
+    "task",
+    id,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   try {
     const runtime = getServerRuntimeState();
 
@@ -228,7 +271,17 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
       return databaseUnavailable(runtime.dataMode);
     }
 
-    const { id } = await params;
+    // Audit ДО удаления — id ещё валиден (Фаза 2 §5.2.3).
+    await AuditLogger.logWithActor({
+      action: "task:delete",
+      resourceType: "task",
+      resourceId: id,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+    });
+
     await prisma.task.delete({
       where: { id },
     });

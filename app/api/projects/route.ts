@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
+import { AuditLogger } from "@/lib/audit";
+import { jsonError } from "@/lib/server/api-utils";
 import { prisma } from "@/lib/prisma";
+import { PermissionManager } from "@/lib/permissions";
 import { enforceProjectLimit } from "@/lib/billing";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -237,6 +240,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return authResult;
   }
 
+  // Granular RBAC (пилот): create не требует resourceId. Coarse MANAGE_TASKS уже прошёл;
+  // здесь тонкая проверка granular-роли (Фаза 2, docs/RBAC_GRANULAR_PLAN.md §5.2).
+  const granularAllowed = await PermissionManager.canPerform(
+    authResult.accessProfile.userId,
+    "project:create",
+    undefined,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   try {
     const billingLimit = await enforceProjectLimit({
       organizationSlug: authResult.accessProfile.organizationSlug,
@@ -321,6 +336,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           orderBy: { updatedAt: "desc" },
         },
       },
+    });
+
+    // Audit: осмысленная точечная запись create (Фаза 2 §5.2). logWithActor swallow'ит ошибки.
+    await AuditLogger.logWithActor({
+      action: "project:create",
+      resourceType: "project",
+      resourceId: project.id,
+      projectId: project.id,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+      resultJson: { name: project.name },
     });
 
     return NextResponse.json(

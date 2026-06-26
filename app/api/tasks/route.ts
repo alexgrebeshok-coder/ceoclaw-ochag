@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
+import { AuditLogger } from "@/lib/audit";
+import { jsonError } from "@/lib/server/api-utils";
+import { PermissionManager } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -151,6 +154,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return authResult;
   }
 
+  // Granular RBAC (пилот): create задачи (Фаза 2 §5.2). Coarse MANAGE_TASKS уже прошёл.
+  const granularAllowed = await PermissionManager.canPerform(
+    authResult.accessProfile.userId,
+    "task:create",
+    undefined,
+    "user",
+  );
+  if (!granularAllowed) {
+    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  }
+
   try {
     const parsed = await validateBody(request, createTaskSchema);
     if (isValidationError(parsed)) {
@@ -196,6 +210,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           select: { id: true, name: true, initials: true },
         },
       },
+    });
+
+    // Audit: create задачи (Фаза 2 §5.2). projectId из тела (parsed.projectId).
+    await AuditLogger.logWithActor({
+      action: "task:create",
+      resourceType: "task",
+      resourceId: task.id,
+      projectId: task.projectId,
+      workspaceId: authResult.accessProfile.workspaceId,
+      actorId: authResult.accessProfile.userId,
+      actorType: "user",
+      status: "success",
+      resultJson: { title: task.title, projectId: task.projectId },
     });
 
     return NextResponse.json(
