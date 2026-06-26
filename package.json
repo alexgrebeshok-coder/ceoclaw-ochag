@@ -51,6 +51,7 @@
     "seed:preview-data": "tsx prisma/seed-preview-data.ts",
     "seed:production": "tsx prisma/seed-production.ts",
     "seed:demo": "tsx prisma/seed-demo.ts",
+    "seed:rbac": "tsx prisma/seed-rbac-roles.ts",
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:run": "vitest run",

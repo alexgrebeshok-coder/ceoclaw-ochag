@@ -24,6 +24,60 @@ export type ActorType = 'user' | 'agent';
 export type ResourceAction = 'read' | 'write' | 'delete' | '*';
 
 /**
+ * TTL-кеш результатов granular-чеков (Фаза 1.2, см. docs/RBAC_GRANULAR_PLAN.md §4.2).
+ *
+ * canPerform делает несколько БД-запросов на каждый чек (memberships + role per membership +
+ * grants). На write-точках пилота чек один на запрос — приемлемо, но без кеша повторные чеки
+ * одного актора (в пределах TTL) снова бьют БД. In-memory Map с TTL ~60с + ручная инвалидация
+ * в assignRole() даёт 1 БД-проход на уникальный чек в пределах TTL.
+ *
+ * Ключ — actor+action+resource, значение — { val, exp }. Процесс-локальный (dev/serverless);
+ * не претендует на распределённую консистентность — granular-слой аддитивен поверх coarse-auth.
+ */
+const PERM_CACHE_TTL_MS = 60_000;
+type CacheEntry = { val: boolean; exp: number };
+const permissionCache = new Map<string, CacheEntry>();
+
+function permCacheKey(
+  actorType: ActorType,
+  actorId: string,
+  action: string,
+  resourceId?: string
+): string {
+  return `${actorType}:${actorId}:${action}:${resourceId ?? ''}`;
+}
+
+function readPermCache(key: string): boolean | undefined {
+  const entry = permissionCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.exp) {
+    permissionCache.delete(key);
+    return undefined;
+  }
+  return entry.val;
+}
+
+function writePermCache(key: string, val: boolean): void {
+  permissionCache.set(key, { val, exp: Date.now() + PERM_CACHE_TTL_MS });
+}
+
+/** Инвалидация всех закешированных чеков актора (например, после смены роли). */
+function invalidateActor(actorId: string): void {
+  // Ключ вида "<actorType>:<actorId>:<action>:<resource>" — actorId это 2-й сегмент.
+  for (const key of permissionCache.keys()) {
+    const segments = key.split(':');
+    if (segments[1] === actorId) {
+      permissionCache.delete(key);
+    }
+  }
+}
+
+/** Сбросить весь кеш (тесты / административный сброс). */
+export function clearPermissionCache(): void {
+  permissionCache.clear();
+}
+
+/**
  * Permission scope types
  */
 export enum ScopeType {
@@ -47,31 +101,47 @@ export class PermissionManager {
     resourceId?: string,
     actorType: ActorType = 'user'
   ): Promise<boolean> {
-    // 1. Check if actor is admin
-    const isAdmin = await this.isAdmin(actorId, actorType);
-    if (isAdmin) {
-      return true;
+    // 0. TTL-кеш: 1 БД-проход на уникальный чек в пределах TTL (Фаза 1.2).
+    const cacheKey = permCacheKey(actorType, actorId, action, resourceId);
+    const cached = readPermCache(cacheKey);
+    if (cached !== undefined) {
+      return cached;
     }
 
-    // 2. Get actor's roles and memberships
+    const allowed = await this.canPerformUncached(actorId, action, resourceId, actorType);
+    writePermCache(cacheKey, allowed);
+    return allowed;
+  }
+
+  /**
+   * Внутренний чек без кеша. Один БД-проход по memberships вместо прежних 5+:
+   * memberships получаются ОДИН раз и переиспользуются для admin-проверки и role-проверки
+   * (раньше isAdmin() отдельно звал getActorMemberships() — дублирующий findMany).
+   */
+  private static async canPerformUncached(
+    actorId: string,
+    action: string,
+    resourceId: string | undefined,
+    actorType: ActorType
+  ): Promise<boolean> {
+    // 1. Получаем memberships один раз (для агентов — [], их доступ = только гранты).
     const memberships = await this.getActorMemberships(actorId, actorType);
 
-    // 3. Check role permissions
+    // 2. Проверяем роли: admin bypass + совпадение permission (один цикл вместо двух проходов).
     for (const membership of memberships) {
-      if (membership.roleId) {
-        const role = await prisma.role.findUnique({
-          where: { id: membership.roleId },
-        });
+      if (!membership.roleId) continue;
+      const role = await prisma.role.findUnique({
+        where: { id: membership.roleId },
+      });
+      if (!role) continue;
 
-        if (role && this.hasPermission(role.permissions, action, resourceId)) {
-          return true;
-        }
+      if (role.slug === 'admin' || this.hasPermission(role.permissions, action, resourceId)) {
+        return true;
       }
     }
 
-    // 4. Check dynamic permission grants
+    // 3. Динамические гранты (для агентов — основной путь доступа).
     const grants = await this.getDynamicGrants(actorId, action, resourceId);
-
     return grants.length > 0;
   }
 
@@ -203,12 +273,22 @@ export class PermissionManager {
    * Assign role to workspace membership
    */
   static async assignRole(membershipId: string, roleId: string) {
-    return await prisma.workspaceMembership.update({
+    // Инвалидация кеша чеков: смена роли меняет разрешения актора (Фаза 1.2).
+    // Определяем actorId по membership до апдейта, чтобы сбросить именно его ключи.
+    const before = await prisma.workspaceMembership.findUnique({
+      where: { id: membershipId },
+      select: { membership: { select: { userId: true } } },
+    });
+    const result = await prisma.workspaceMembership.update({
       where: { id: membershipId },
       data: {
         roleId: roleId,
       },
     });
+    if (before?.membership?.userId) {
+      invalidateActor(before.membership.userId);
+    }
+    return result;
   }
 
   /**

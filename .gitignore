@@ -58,6 +58,9 @@ prisma/*.db-wal
 prisma/dev.db
 prisma/dev.db.backup-*
 
+# prisma one-shot diagnostic scripts (recon/verify — see docs/RBAC_GRANULAR_PLAN.md)
+prisma/_*.ts
+
 # cache
 .ceoclaw-cache/
 .seoclaw-cache/
