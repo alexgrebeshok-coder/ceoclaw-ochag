@@ -199,6 +199,21 @@ export async function findProjectTenantScoped(
   });
 }
 
+/** Agent — прямой workspaceId на модели. */
+export async function findAgentTenantScoped(
+  profile: AccessProfile,
+  id: string,
+  select?: { id: true; workspaceId?: true }
+) {
+  const workspaceIds = await accessibleWorkspaceIds(profile);
+  if (workspaceIds.length === 0) return null;
+
+  return prisma.agent.findFirst({
+    where: { id, workspaceId: workspaceInFilter(workspaceIds) },
+    select: select ?? { id: true },
+  });
+}
+
 export async function findHeartbeatRunTenantScoped<T extends object>(
   profile: AccessProfile,
   id: string,
