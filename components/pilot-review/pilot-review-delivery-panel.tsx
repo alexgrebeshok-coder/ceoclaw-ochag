@@ -65,8 +65,8 @@ export function PilotReviewDeliveryPanel({
         errorMessage: "Failed to load governance delivery state.",
       });
 
-      setPolicies((payload.policies ?? []) as PilotReviewDeliveryPolicyRecord[]);
-      setHistory((payload.history ?? []) as BriefDeliveryLedgerRecord[]);
+      setPolicies((payload.policies ?? []) as unknown as PilotReviewDeliveryPolicyRecord[]);
+      setHistory((payload.history ?? []) as unknown as BriefDeliveryLedgerRecord[]);
       setError(null);
     } catch (loadingError) {
       setError(

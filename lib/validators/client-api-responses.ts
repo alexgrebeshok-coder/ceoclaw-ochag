@@ -55,8 +55,8 @@ export const notificationsListSchema = z.object({
 });
 
 export const pilotReviewDeliveryStateSchema = z.object({
-  policies: z.array(z.record(z.unknown())).optional(),
-  history: z.array(z.record(z.unknown())).optional(),
+  policies: z.array(z.record(z.string(), z.unknown())).optional(),
+  history: z.array(z.record(z.string(), z.unknown())).optional(),
 });
 
 export type ParsedAIChatResponse = z.infer<typeof aiChatResponseSchema>;

@@ -81,7 +81,7 @@ export function useWorkReportActionPilotController({
             const run = await parseApiResponse(response, aiRunRecordSchema);
             return {
               ...entry,
-              run: run as AIRunRecord,
+              run: run as unknown as AIRunRecord,
             };
           })
         );
