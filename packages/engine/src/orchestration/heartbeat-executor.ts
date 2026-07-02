@@ -37,7 +37,7 @@ import {
 } from "./circuit-breaker-service";
 import { createHeartbeatRunCheckpoint } from "./checkpoint-service";
 import { syncWorkflowStepFromHeartbeatRun } from "./workflow-service";
-import type { AgentRuntimeConfig, RunStatus } from "./types";
+import type { AgentRuntimeConfig, AgentStatus, RunStatus } from "./types";
 
 // ── Types ──────────────────────────────────────────────────
 
@@ -153,7 +153,7 @@ async function updateRuntimeState(
 
 // ── Agent status transitions ───────────────────────────────
 
-async function setAgentStatus(agentId: string, status: string) {
+async function setAgentStatus(agentId: string, status: AgentStatus) {
   await prisma.agent.update({
     where: { id: agentId },
     data: { status },

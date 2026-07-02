@@ -38,6 +38,7 @@ enum RoleSlug {
   engineer
   viewer
   external
+  finance
 }
 
 model AIProvider {
@@ -1082,8 +1083,8 @@ model WorkReport {
   reviewedAt                 DateTime?
   createdAt                  DateTime    @default(now())
   updatedAt                  DateTime    @updatedAt
-  reviewer                   TeamMember? @relation("WorkReport_reviewerIdToTeamMember", fields: [reviewerId], references: [id])
-  author                     TeamMember  @relation("WorkReport_authorIdToTeamMember", fields: [authorId], references: [id])
+  author                     TeamMember  @relation("WorkReport_authorIdToTeamMember", fields: [authorId], references: [id], onDelete: Restrict)
+  reviewer                   TeamMember? @relation("WorkReport_reviewerIdToTeamMember", fields: [reviewerId], references: [id], onDelete: SetNull)
   project                    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([status, reportDate])
