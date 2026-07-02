@@ -22,8 +22,10 @@ export function DaemonStatusWidget() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchStatus = useCallback(async () => {
-    setLoading(true);
+  const fetchStatus = useCallback(async (options?: { background?: boolean }) => {
+    if (!options?.background) {
+      setLoading(true);
+    }
     setError(null);
 
     try {
@@ -62,7 +64,9 @@ export function DaemonStatusWidget() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось получить статус");
     } finally {
-      setLoading(false);
+      if (!options?.background) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -72,7 +76,9 @@ export function DaemonStatusWidget() {
 
     const startPolling = () => {
       if (interval) return;
-      interval = setInterval(fetchStatus, 30_000);
+      interval = setInterval(() => {
+        void fetchStatus({ background: true });
+      }, 30_000);
     };
 
     const stopPolling = () => {
