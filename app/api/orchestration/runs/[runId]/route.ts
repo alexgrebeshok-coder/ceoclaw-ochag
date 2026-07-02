@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { getErrorMessage } from "@/lib/orchestration/error-utils";
-import { prisma } from "@/lib/prisma";
+import { findHeartbeatRunTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 type Params = { params: Promise<{ runId: string }> };
 
@@ -15,9 +15,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (authResult instanceof NextResponse) return authResult;
 
     const { runId } = await params;
-    const run = await prisma.heartbeatRun.findUnique({
-      where: { id: runId },
-      include: {
+    const run = await findHeartbeatRunTenantScoped(authResult.accessProfile, runId, {
         agent: { select: { name: true, slug: true, role: true } },
         events: { orderBy: { seq: "asc" } },
         checkpoints: { orderBy: { seq: "asc" } },
@@ -115,7 +113,6 @@ export async function GET(req: NextRequest, { params }: Params) {
             },
           },
         },
-      },
     });
 
     if (!run) {
