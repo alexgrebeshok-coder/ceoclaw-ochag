@@ -1,8 +1,7 @@
 // ============================================================
 // BUSINESS SCHEMA — @ceoclaw/business-db
-// ~40 models: project management, EVM, operations, compliance
-//
-// IMPORTANT: Generated via tools/prisma-merge/index.ts
+// FRAGMENT ONLY — canonical migrations use prisma/schema.prisma
+// Consumed by tools/prisma-merge/index.ts when R2 split is enabled.
 // ============================================================
 
 generator businessClient {

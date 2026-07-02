@@ -30,6 +30,7 @@ export function DraggableFAB({
   storageKey = "ceoclaw-fab-position",
 }: DraggableFABProps) {
   const [position, setPosition] = useState({ x: 24, y: 24 }); // bottom-right: 24px from edges
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [hasMoved, setHasMoved] = useState(false);
@@ -49,6 +50,16 @@ export function DraggableFAB({
       }
     }
   }, [storageKey]);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
 
   // Save position
   const savePosition = useCallback(
@@ -234,15 +245,18 @@ export function DraggableFAB({
   }
 
   // Open state - panel with close button
+  const panelWidth = viewport.width || (typeof window !== "undefined" ? window.innerWidth : 1024);
+  const panelHeight = viewport.height || (typeof window !== "undefined" ? window.innerHeight : 768);
+
   return (
     <div
       ref={containerRef}
       style={{
         position: "fixed",
-        bottom: position.y > window.innerHeight / 2 ? "auto" : 24,
-        top: position.y > window.innerHeight / 2 ? position.y - 400 : "auto",
-        right: position.x < window.innerWidth / 2 ? "auto" : 24,
-        left: position.x < window.innerWidth / 2 ? position.x : "auto",
+        bottom: position.y > panelHeight / 2 ? "auto" : 24,
+        top: position.y > panelHeight / 2 ? position.y - 400 : "auto",
+        right: position.x < panelWidth / 2 ? "auto" : 24,
+        left: position.x < panelWidth / 2 ? position.x : "auto",
         zIndex: 50,
       }}
       className="w-96"

@@ -199,7 +199,14 @@ export function CommandCenterPage({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-4">
+        <CardContent className="relative grid gap-4">
+          {isRefreshing ? (
+            <div
+              className="absolute inset-0 z-10 rounded-[16px] bg-[var(--background)]/60 backdrop-blur-[1px]"
+              aria-busy="true"
+              aria-label="Синхронизация входящих"
+            />
+          ) : null}
           <div className="grid gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--panel-soft)] p-4 text-sm text-[var(--ink-soft)] md:grid-cols-[minmax(0,1fr)_auto]">
             <div className="grid gap-1">
               <div>

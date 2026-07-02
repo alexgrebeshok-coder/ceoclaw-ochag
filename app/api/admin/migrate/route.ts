@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     console.error('Migration error:', error);
     return NextResponse.json({ 
       success: false, 
-      error: String(error)
+      error: error instanceof Error ? error.message : 'Migration failed',
     }, { status: 500 });
   }
 }
