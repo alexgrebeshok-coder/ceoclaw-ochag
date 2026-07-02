@@ -1,3 +1,7 @@
+import type { ZodType } from "zod";
+
+import { apiErrorPayloadSchema } from "@/lib/validators/client-api-responses";
+
 export class APIError extends Error {
   constructor(
     message: string,
@@ -13,30 +17,43 @@ export function isAuthApiError(error: unknown): error is APIError {
   return error instanceof APIError && (error.status === 401 || error.status === 403);
 }
 
-type APIErrorResponse =
-  | {
-      error?: string;
-      code?: string;
-      message?: string;
-    }
-  | {
-      error?: {
-        code?: string;
-        message?: string;
-      };
-      code?: string;
-      message?: string;
-    };
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  const parsed = apiErrorPayloadSchema.safeParse(payload);
+  if (!parsed.success) {
+    return fallback;
+  }
 
-async function parseResponse<T>(response: Response): Promise<T> {
+  const error = parsed.data.error;
+  if (typeof error === "string" && error.trim()) {
+    return error;
+  }
+
+  if (error && typeof error === "object" && error.message?.trim()) {
+    return error.message;
+  }
+
+  return fallback;
+}
+
+async function parseSuccessResponse<T>(response: Response, schema: ZodType<T>): Promise<T> {
   if (response.status === 204) {
     throw new APIError("Unexpected empty response", response.status, "EMPTY_RESPONSE");
   }
 
-  return response.json() as Promise<T>;
+  const raw: unknown = await response.json();
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    throw new APIError("Invalid API response shape", response.status, "INVALID_RESPONSE");
+  }
+
+  return result.data;
 }
 
-export async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
+export async function apiRequest<T>(
+  url: string,
+  options: RequestInit | undefined,
+  schema: ZodType<T>
+): Promise<T> {
   const response = await fetch(url, {
     ...options,
     cache: "no-store",
@@ -51,16 +68,11 @@ export async function apiRequest<T>(url: string, options?: RequestInit): Promise
     let code: string | undefined;
 
     try {
-      const errorData = (await response.json()) as APIErrorResponse;
-
-      if (typeof errorData.error === "string") {
-        message = errorData.error || message;
-      } else if (errorData.error && typeof errorData.error === "object") {
-        message = errorData.error.message || errorData.message || message;
-        code = errorData.error.code || errorData.code;
-      } else {
-        message = errorData.message || message;
-        code = errorData.code;
+      const errorData: unknown = await response.json();
+      message = extractErrorMessage(errorData, message);
+      const parsed = apiErrorPayloadSchema.safeParse(errorData);
+      if (parsed.success && parsed.data.error && typeof parsed.data.error === "object") {
+        code = parsed.data.error.code;
       }
     } catch {
       // Expected: response may not be valid JSON, use defaults
@@ -69,23 +81,39 @@ export async function apiRequest<T>(url: string, options?: RequestInit): Promise
     throw new APIError(message, response.status, code);
   }
 
-  return parseResponse<T>(response);
+  return parseSuccessResponse(response, schema);
+}
+
+export function createApiFetcher<T>(schema: ZodType<T>) {
+  return (url: string) => api.get(url, schema);
 }
 
 export const api = {
-  get: <T>(url: string) => apiRequest<T>(url),
-  post: <T>(url: string, data: unknown) =>
-    apiRequest<T>(url, {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  put: <T>(url: string, data: unknown) =>
-    apiRequest<T>(url, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    }),
-  delete: <T>(url: string) =>
-    apiRequest<T>(url, {
-      method: "DELETE",
-    }),
+  get: <T>(url: string, schema: ZodType<T>) => apiRequest<T>(url, undefined, schema),
+  post: <T>(url: string, data: unknown, schema: ZodType<T>) =>
+    apiRequest<T>(
+      url,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+      schema
+    ),
+  put: <T>(url: string, data: unknown, schema: ZodType<T>) =>
+    apiRequest<T>(
+      url,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+      schema
+    ),
+  delete: <T>(url: string, schema: ZodType<T>) =>
+    apiRequest<T>(
+      url,
+      {
+        method: "DELETE",
+      },
+      schema
+    ),
 };
