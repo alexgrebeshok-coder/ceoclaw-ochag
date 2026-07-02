@@ -7,9 +7,10 @@ import { useState, useCallback } from 'react';
 import {
   normalizeChatConfidence,
   normalizeChatFacts,
-  type AIChatResponsePayload,
 } from '@/lib/ai/chat-response';
 import type { AIConfidenceSummary, AIEvidenceFact } from '@/lib/ai/types';
+import { parseApiResponse } from '@/lib/client/parse-api-response';
+import { aiChatResponseSchema } from '@/lib/validators/client-api-responses';
 
 interface ToolCallResult {
   success: boolean;
@@ -92,15 +93,11 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
         }),
       });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `HTTP error: ${response.status}`);
-      }
+      const data = await parseApiResponse(response, aiChatResponseSchema, {
+        errorMessage: `HTTP error: ${response.status}`,
+        invalidShapeMessage: 'Invalid AI chat response.',
+      });
 
-      const data = (await response.json()) as AIChatResponsePayload;
-      
-      console.log('[useAIChat] Response:', data);
-      
       if (!data.success) {
         throw new Error(data.error || 'Unknown error');
       }

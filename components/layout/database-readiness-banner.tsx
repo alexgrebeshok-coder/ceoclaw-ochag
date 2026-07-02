@@ -5,17 +5,9 @@ import { usePathname } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 
 import { isDemoWorkspacePath } from "@/lib/demo/workspace-paths";
+import { parseJsonValue } from "@/lib/client/parse-api-response";
 import { isPublicAppPath } from "@/lib/public-paths";
-
-type HealthPayload = {
-  status?: string;
-  checks?: {
-    database?: {
-      status?: string;
-      message?: string;
-    };
-  };
-};
+import { healthPayloadSchema } from "@/lib/validators/client-api-responses";
 
 export function DatabaseReadinessBanner() {
   const pathname = usePathname() ?? "/";
@@ -33,7 +25,10 @@ export function DatabaseReadinessBanner() {
     void (async () => {
       try {
         const res = await fetch("/api/health", { cache: "no-store" });
-        const body = (await res.json()) as HealthPayload;
+        const raw: unknown = await res.json();
+        const body = parseJsonValue(raw, healthPayloadSchema, {
+          invalidShapeMessage: "Invalid health check response.",
+        });
         if (cancelled) return;
 
         const dbErr = body.checks?.database?.status === "error";

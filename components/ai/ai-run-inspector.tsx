@@ -7,11 +7,45 @@ import { AIRunComparisonCard } from "@/components/ai/ai-run-comparison-card";
 import { AIRunTracePanel } from "@/components/ai/ai-run-trace-panel";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/client/api-error";
+import {
+  aiRunRecordSchema,
+  aiRunTraceSchema,
+} from "@/lib/validators/client-api-responses";
 import type { AIRunTrace } from "@/lib/ai/trace";
-import type { AIRunRecord } from "@/lib/ai/types";
 import { buildAIRunTraceComparison } from "@/lib/ai/trace-comparison";
+import type { z } from "zod";
 
-const fetcher = (url: string) => api.get<AIRunTrace>(url);
+type ParsedAIRunTrace = z.infer<typeof aiRunTraceSchema>;
+
+function isAIRunTrace(trace: unknown): trace is AIRunTrace {
+  if (!trace || typeof trace !== "object" || Array.isArray(trace)) {
+    return false;
+  }
+
+  const record = trace as Record<string, unknown>;
+  const source = record.source;
+
+  return (
+    typeof record.runId === "string" &&
+    typeof record.workflow === "string" &&
+    typeof record.title === "string" &&
+    Boolean(source) &&
+    typeof source === "object" &&
+    !Array.isArray(source)
+  );
+}
+
+function readReplaySourceRunId(trace: ParsedAIRunTrace | undefined): string | null {
+  const source = trace?.source;
+  if (!source || typeof source !== "object" || Array.isArray(source)) {
+    return null;
+  }
+
+  const replayOfRunId = "replayOfRunId" in source ? source.replayOfRunId : null;
+  return typeof replayOfRunId === "string" ? replayOfRunId : null;
+}
+
+const fetcher = (url: string) => api.get(url, aiRunTraceSchema);
 
 export function AIRunInspector({
   locale,
@@ -37,7 +71,7 @@ export function AIRunInspector({
     }
   );
 
-  const replaySourceRunId = data?.source.replayOfRunId ?? null;
+  const replaySourceRunId = readReplaySourceRunId(data);
   const {
     data: originalTrace,
     error: originalTraceError,
@@ -55,7 +89,9 @@ export function AIRunInspector({
   const panelError = traceErrorMessage && !data ? traceErrorMessage : null;
   const originalTraceErrorMessage = originalTraceError instanceof Error ? originalTraceError.message : null;
   const comparison =
-    data && originalTrace ? buildAIRunTraceComparison(originalTrace, data) : null;
+    isAIRunTrace(data) && isAIRunTrace(originalTrace)
+      ? buildAIRunTraceComparison(originalTrace, data)
+      : null;
 
   const handleReplay = async () => {
     if (!activeRunId || isReplaying) {
@@ -66,7 +102,11 @@ export function AIRunInspector({
     setReplayError(null);
 
     try {
-      const replayed = await api.post<AIRunRecord>(`/api/ai/runs/${activeRunId}/replay`, {});
+      const replayed = await api.post(
+        `/api/ai/runs/${activeRunId}/replay`,
+        {},
+        aiRunRecordSchema
+      );
       setActiveRunId(replayed.id);
     } catch (replayErr) {
       setReplayError(replayErr instanceof Error ? replayErr.message : "Failed to replay run.");
@@ -108,7 +148,7 @@ export function AIRunInspector({
         locale={locale}
         onRefresh={() => void mutate()}
         onReplay={handleReplay}
-        trace={data ?? null}
+        trace={isAIRunTrace(data) ? data : null}
       />
 
       {originalTraceErrorMessage ? (
@@ -117,7 +157,7 @@ export function AIRunInspector({
         </div>
       ) : null}
 
-      {isOriginalTraceLoading && data?.source.replayOfRunId ? (
+      {isOriginalTraceLoading && readReplaySourceRunId(data) ? (
         <div className="rounded-[14px] border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3 text-sm text-[var(--ink-soft)]">
           Loading original run for comparison...
         </div>

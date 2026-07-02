@@ -5,6 +5,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 
+import { parseJsonValue } from "@/lib/client/parse-api-response";
+import { yandexTokenResponseSchema } from "@/lib/validators/client-api-responses";
+
 export const YANDEX_DISK_CONNECTOR_ID = "yandex-disk";
 export const YANDEX_OAUTH_SCOPES =
   "cloud_api:disk.app_folder cloud_api:disk.info login:info login:email";
@@ -122,5 +125,8 @@ export async function exchangeYandexCodeForTokens(opts: {
     throw new Error(`Yandex token exchange failed (${response.status}): ${text.slice(0, 200)}`);
   }
 
-  return response.json() as Promise<YandexTokenResponse>;
+  const raw: unknown = await response.json();
+  return parseJsonValue(raw, yandexTokenResponseSchema, {
+    invalidShapeMessage: "Invalid Yandex token response.",
+  });
 }

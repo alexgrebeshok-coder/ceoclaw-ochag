@@ -21,6 +21,11 @@ import {
   type BillingPlanId,
 } from "@/lib/billing/plans";
 import type { BillingOverview } from "@/lib/billing/types";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import {
+  billingCheckoutResponseSchema,
+  billingPortalResponseSchema,
+} from "@/lib/validators/client-api-responses";
 
 interface BillingPageProps {
   initialOverview: BillingOverview;
@@ -53,15 +58,12 @@ export function BillingPage({ initialOverview, initialError = null }: BillingPag
         body: JSON.stringify({ planId }),
       });
 
-      const payload = (await response.json().catch(() => null)) as
-        | { checkoutUrl?: string; error?: string; message?: string }
-        | null;
+      const payload = await parseApiResponse(response, billingCheckoutResponseSchema, {
+        errorMessage: "Не удалось открыть checkout.",
+        invalidShapeMessage: "Invalid billing checkout response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error || payload?.message || "Не удалось открыть checkout.");
-      }
-
-      if (!payload?.checkoutUrl) {
+      if (!payload.checkoutUrl) {
         throw new Error("Stripe checkout URL is missing.");
       }
 
@@ -83,15 +85,12 @@ export function BillingPage({ initialOverview, initialError = null }: BillingPag
         method: "POST",
       });
 
-      const payload = (await response.json().catch(() => null)) as
-        | { portalUrl?: string; error?: string; message?: string }
-        | null;
+      const payload = await parseApiResponse(response, billingPortalResponseSchema, {
+        errorMessage: "Не удалось открыть billing portal.",
+        invalidShapeMessage: "Invalid billing portal response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error || payload?.message || "Не удалось открыть billing portal.");
-      }
-
-      if (!payload?.portalUrl) {
+      if (!payload.portalUrl) {
         throw new Error("Stripe portal URL is missing.");
       }
 

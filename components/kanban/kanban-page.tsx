@@ -8,7 +8,13 @@ import { Card } from "@/components/ui/card";
 import { useLocale } from "@/contexts/locale-context";
 import { api } from "@/lib/client/api-error";
 import { useProjects } from "@/lib/hooks/use-api";
-import type { Board } from "@/lib/types";
+import {
+  boardSchema,
+  boardsListResponseSchema,
+} from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
+
+type ParsedBoard = z.infer<typeof boardSchema>;
 
 const BOARD_STATUS_WEIGHT: Record<string, number> = {
   active: 4,
@@ -18,11 +24,20 @@ const BOARD_STATUS_WEIGHT: Record<string, number> = {
   completed: 0,
 };
 
-function boardLaunchScore(board: Board): number {
-  const statusWeight = board.project?.status
-    ? BOARD_STATUS_WEIGHT[board.project.status.replace("-", "_")] ?? -1
-    : -1;
-  const progress = board.project?.progress ?? 0;
+function boardLaunchScore(board: ParsedBoard): number {
+  const project =
+    board.project && typeof board.project === "object" && !Array.isArray(board.project)
+      ? board.project
+      : null;
+  const status =
+    project && "status" in project && typeof project.status === "string"
+      ? project.status
+      : undefined;
+  const statusWeight = status ? BOARD_STATUS_WEIGHT[status.replace("-", "_")] ?? -1 : -1;
+  const progress =
+    project && "progress" in project && typeof project.progress === "number"
+      ? project.progress
+      : 0;
 
   return statusWeight * 1000 + progress;
 }
@@ -32,7 +47,7 @@ function projectLaunchScore(project: { status: string; progress?: number }): num
   return statusWeight * 1000 + (project.progress ?? 0);
 }
 
-function sortBoardsForLaunch(a: Board, b: Board): number {
+function sortBoardsForLaunch(a: ParsedBoard, b: ParsedBoard): number {
   const scoreDelta = boardLaunchScore(b) - boardLaunchScore(a);
   if (scoreDelta !== 0) return scoreDelta;
 
@@ -56,25 +71,10 @@ function getProjectStatusLabel(status?: string): string | null {
   }
 }
 
-function isBoard(input: unknown): input is Board {
-  return Boolean(
-    input &&
-      typeof input === "object" &&
-      "id" in input &&
-      typeof (input as Board).id === "string" &&
-      "columns" in input &&
-      Array.isArray((input as Board).columns)
-  );
-}
-
-function isBoardCollection(input: unknown): input is Board[] {
-  return Array.isArray(input) && input.every(isBoard);
-}
-
 export function KanbanPage() {
   const { t } = useLocale();
   const { error: projectsError, isLoading: projectsLoading, projects } = useProjects();
-  const [boards, setBoards] = useState<Board[]>([]);
+  const [boards, setBoards] = useState<ParsedBoard[]>([]);
   const [boardId, setBoardId] = useState<string | null>(null);
   const [isLoadingBoard, setIsLoadingBoard] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,8 +88,8 @@ export function KanbanPage() {
     setLoadError(null);
 
     try {
-      const boardsPayload = await api.get<unknown>("/api/boards");
-      const boards = isBoardCollection(boardsPayload) ? boardsPayload.slice().sort(sortBoardsForLaunch) : [];
+      const boardsPayload = await api.get("/api/boards", boardsListResponseSchema);
+      const boards = boardsPayload.slice().sort(sortBoardsForLaunch);
       setBoards(boards);
 
       if (boards[0]?.id) {
@@ -110,14 +110,14 @@ export function KanbanPage() {
         return;
       }
 
-      const createdBoardPayload = await api.post<unknown>("/api/boards", {
-        name: "Основная доска",
-        projectId: firstProject.id,
-      });
-
-      if (!isBoard(createdBoardPayload)) {
-        throw new Error(t("error.loadDescription"));
-      }
+      const createdBoardPayload = await api.post(
+        "/api/boards",
+        {
+          name: "Основная доска",
+          projectId: firstProject.id,
+        },
+        boardSchema
+      );
 
       setBoards((current) =>
         [createdBoardPayload, ...current].sort(sortBoardsForLaunch)
@@ -216,6 +216,12 @@ export function KanbanPage() {
   }
 
   const activeBoard = prioritizedBoards.find((board) => board.id === boardId) ?? null;
+  const activeProject =
+    activeBoard?.project &&
+    typeof activeBoard.project === "object" &&
+    !Array.isArray(activeBoard.project)
+      ? activeBoard.project
+      : null;
 
   return (
     <div className="grid min-w-0 gap-3">
@@ -227,12 +233,21 @@ export function KanbanPage() {
             </p>
             <div className="flex min-w-0 items-center gap-2">
               <p className="truncate text-sm font-medium text-[var(--ink-soft)]">
-                {activeBoard?.project?.name ? `${activeBoard.project.name} · ${activeBoard.name}` : "Выберите рабочую доску"}
+                {activeBoard &&
+                activeProject &&
+                "name" in activeProject &&
+                typeof activeProject.name === "string"
+                  ? `${activeProject.name} · ${activeBoard.name}`
+                  : "Выберите рабочую доску"}
               </p>
-              {activeBoard?.project?.status ? (
+              {activeProject &&
+              "status" in activeProject &&
+              typeof activeProject.status === "string" ? (
                 <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--panel-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
-                  {getProjectStatusLabel(activeBoard.project.status)}
-                  {typeof activeBoard.project.progress === "number" ? ` · ${activeBoard.project.progress}%` : ""}
+                  {getProjectStatusLabel(activeProject.status)}
+                  {"progress" in activeProject && typeof activeProject.progress === "number"
+                    ? ` · ${activeProject.progress}%`
+                    : ""}
                 </span>
               ) : null}
             </div>
@@ -243,11 +258,22 @@ export function KanbanPage() {
             onChange={(event) => setBoardId(event.target.value)}
             value={boardId}
           >
-            {prioritizedBoards.map((board) => (
+            {prioritizedBoards.map((board) => {
+              const project =
+                board.project &&
+                typeof board.project === "object" &&
+                !Array.isArray(board.project)
+                  ? board.project
+                  : null;
+
+              return (
               <option key={board.id} value={board.id}>
-                {board.project?.name ? `${board.project.name} · ${board.name}` : board.name}
+                {project && "name" in project && typeof project.name === "string"
+                  ? `${project.name} · ${board.name}`
+                  : board.name}
               </option>
-            ))}
+              );
+            })}
           </select>
         </Card>
       ) : null}

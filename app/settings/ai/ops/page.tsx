@@ -15,6 +15,8 @@ import { ArrowLeft, RefreshCw, Activity, AlertTriangle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { opsSnapshotSchema, type ValidatedOpsSnapshot } from "@/lib/validators/client-api-responses";
 import {
   Card,
   CardContent,
@@ -33,94 +35,7 @@ interface CircuitBreakerSnapshot {
   totalRejections: number;
 }
 
-interface BudgetAlert {
-  workspaceId: string;
-  severity: "warning" | "breach";
-  threshold: number;
-  totalUsdToday: number;
-  dailyLimitUsd: number;
-  utilization: number;
-  triggeredBy: {
-    agentId?: string;
-    runId?: string;
-    provider: string;
-    model: string;
-    costUsd: number;
-  };
-  at: string;
-}
-
-interface BudgetWebhookDelivery {
-  url: string;
-  status: number;
-  ok: boolean;
-  attempts: number;
-  error?: string;
-}
-
-interface CostWebhookStatus {
-  configured: boolean;
-  recentDeliveries: BudgetWebhookDelivery[];
-}
-
-interface BudgetMirrorDelivery {
-  target: "sentry" | "datadog";
-  ok: boolean;
-  status: number;
-  attempts: number;
-  error?: string;
-  workspaceId: string;
-  severity: "warning" | "breach";
-}
-
-interface CostMirrorStatus {
-  configured: { sentry: boolean; datadog: boolean };
-  recentDeliveries: BudgetMirrorDelivery[];
-}
-
-interface CostPosture {
-  workspaceId: string;
-  totalUsdToday: number;
-  dailyLimitUsd: number;
-  utilization: number;
-  remainingUsd: number;
-  recordCount: number;
-  breachedAt: string | null;
-  recentAlerts?: BudgetAlert[];
-  webhook?: CostWebhookStatus;
-  mirror?: CostMirrorStatus;
-}
-
-interface AgentBusPersistError {
-  at: string;
-  error: string;
-  type: string;
-  source: string;
-  runId?: string;
-  workspaceId?: string;
-}
-
-interface OpsSnapshot {
-  generatedAt: string;
-  workspaceId: string;
-  status: {
-    mode: "gateway" | "provider" | "mock" | "unavailable";
-    gatewayKind?: "local" | "remote" | "missing";
-    gatewayAvailable?: boolean;
-    providerAvailable?: boolean;
-    isProduction?: boolean;
-    unavailableReason?: string | null;
-  };
-  providers: {
-    available: string[];
-    models: Record<string, string[]>;
-  };
-  circuitBreakers: CircuitBreakerSnapshot[];
-  cost: CostPosture;
-  bus: {
-    recentPersistErrors: AgentBusPersistError[];
-  };
-}
+type OpsSnapshot = ValidatedOpsSnapshot;
 
 const REFRESH_INTERVAL_MS = 30_000;
 
@@ -181,7 +96,9 @@ export default function AIOpsPage() {
         const text = await res.text();
         throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
       }
-      const body = (await res.json()) as OpsSnapshot;
+      const body = await parseApiResponse(res, opsSnapshotSchema, {
+        invalidShapeMessage: "Invalid AI ops snapshot.",
+      });
       setSnapshot(body);
       setError(null);
     } catch (err) {

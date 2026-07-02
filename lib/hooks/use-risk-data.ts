@@ -2,30 +2,35 @@
 
 import { useCallback, useMemo } from "react";
 import useSWR from "swr";
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import { getDemoRiskData } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
 import type { RiskData } from "@/lib/types/analytics";
 import { getRiskLevel } from "@/lib/utils/risk-helpers";
+import { risksApiResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 
-interface RiskAPIResponse {
-  id: string;
-  projectId: string;
-  project: {
-    id: string;
-    name: string;
-  };
-  title: string;
-  probability: string; // "low" | "medium" | "high" from API
-  impact: string; // "low" | "medium" | "high" from API
-  severity: number;
-  status: string; // "open" | "mitigated" | "closed"
-  owner?: {
-    id: string;
-    name: string;
-  };
-  createdAt: string;
-  updatedAt: string;
+type RisksAPIResponse = z.infer<typeof risksApiResponseSchema>;
+type RiskAPIResponse = RisksAPIResponse["risks"][number];
+
+const fetchRisks = createApiFetcher(risksApiResponseSchema);
+
+function readRiskString(risk: RiskAPIResponse, key: string): string {
+  const extra: Record<string, unknown> = { ...risk };
+  const value = extra[key];
+  return typeof value === "string" ? value : "";
+}
+
+function readRiskProjectName(risk: RiskAPIResponse): string {
+  const extra: Record<string, unknown> = { ...risk };
+  const project = extra.project;
+
+  if (typeof project === "object" && project !== null && "name" in project) {
+    const name = project.name;
+    return typeof name === "string" ? name : "";
+  }
+
+  return "";
 }
 
 /**
@@ -34,9 +39,9 @@ interface RiskAPIResponse {
  */
 export function useRiskData(projectId?: string) {
   const isDemoWorkspace = useDemoWorkspaceMode();
-  const { data, error, isLoading, mutate } = useSWR<{ risks: RiskAPIResponse[] }>(
+  const { data, error, isLoading, mutate } = useSWR<RisksAPIResponse>(
     isDemoWorkspace ? null : projectId ? `/api/risks?projectId=${projectId}` : "/api/risks",
-    (url) => api.get<{ risks: RiskAPIResponse[] }>(url),
+    fetchRisks,
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
@@ -53,15 +58,15 @@ export function useRiskData(projectId?: string) {
 
     return data.risks.map((risk) => {
       // Map string probability/impact to numeric 1-5
-      const probability = mapSeverityToNumber(risk.probability);
-      const impact = mapSeverityToNumber(risk.impact);
+      const probability = mapSeverityToNumber(readRiskString(risk, "probability"));
+      const impact = mapSeverityToNumber(readRiskString(risk, "impact"));
       const severity = probability * impact;
       const level = getRiskLevel(severity);
 
       return {
         id: risk.id,
         projectId: risk.projectId,
-        projectName: risk.project.name,
+        projectName: readRiskProjectName(risk),
         title: risk.title,
         probability,
         impact,
@@ -69,8 +74,8 @@ export function useRiskData(projectId?: string) {
         level,
         status: risk.status === "mitigated" ? "mitigating" : risk.status as 'open' | 'mitigating' | 'closed',
         category: getCategoryFromTitle(risk.title), // Infer category from title
-        createdAt: risk.createdAt,
-        updatedAt: risk.updatedAt,
+        createdAt: readRiskString(risk, "createdAt"),
+        updatedAt: readRiskString(risk, "updatedAt"),
       } as RiskData;
     });
   }, [data, demoRiskData, isDemoWorkspace]);

@@ -5,7 +5,13 @@ import type {
   AIRunInput,
   AIRunRecord,
 } from "@/lib/ai/types";
+import { toAIRunRecord } from "@/lib/client/ai-run-record";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import { logger } from "@/lib/logger";
+import {
+  aiRunRecordSchema,
+  apiErrorPayloadSchema,
+} from "@/lib/validators/client-api-responses";
 
 const API_ROOT = "/api/ai";
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
@@ -53,9 +59,15 @@ async function fetchWithRetry(url: string, init?: RequestInit, retries = 3, exte
 
       let errorMessage = `AI gateway request failed: ${response.status}`;
       try {
-        const payload = (await response.json()) as { error?: string };
-        if (typeof payload.error === "string" && payload.error.trim().length) {
-          errorMessage = payload.error;
+        const raw = await response.json();
+        const parsed = apiErrorPayloadSchema.safeParse(raw);
+        if (parsed.success) {
+          const error = parsed.data.error;
+          if (typeof error === "string" && error.trim().length) {
+            errorMessage = error;
+          } else if (error && typeof error === "object" && error.message?.trim()) {
+            errorMessage = error.message;
+          }
         }
       } catch {
         // ignore malformed json
@@ -85,7 +97,11 @@ async function fetchWithRetry(url: string, init?: RequestInit, retries = 3, exte
   throw lastError ?? new Error("AI gateway request failed after retries.");
 }
 
-async function request<T>(path: string, init?: RequestInit, signal?: AbortSignal) {
+async function request(
+  path: string,
+  init?: RequestInit,
+  signal?: AbortSignal
+): Promise<AIRunRecord> {
   const response = await fetchWithRetry(`${API_ROOT}${path}`, {
     ...init,
     headers: {
@@ -94,7 +110,12 @@ async function request<T>(path: string, init?: RequestInit, signal?: AbortSignal
     },
   }, 3, signal);
 
-  return (await response.json()) as T;
+  const parsed = await parseApiResponse(response, aiRunRecordSchema, {
+    errorMessage: "AI gateway request failed.",
+    invalidShapeMessage: "Invalid AI gateway response.",
+  });
+
+  return toAIRunRecord(parsed);
 }
 
 export function createGatewayAIAdapter(): AIAdapter {
@@ -108,7 +129,7 @@ export function createGatewayAIAdapter(): AIAdapter {
       logger.debug("GatewayAdapter runAgent called", { prompt: input.prompt?.substring(0, 50) });
       try {
         const { signal, ...restInput } = input;
-        const run = await request<AIRunRecord>("/runs", {
+        const run = await request("/runs", {
           method: "POST",
           body: JSON.stringify(restInput),
         }, signal);
@@ -142,7 +163,7 @@ export function createGatewayAIAdapter(): AIAdapter {
       }
 
       try {
-        return await request<AIRunRecord>(`/runs/${runId}`);
+        return await request(`/runs/${runId}`);
       } catch (error) {
         throw new Error(normalizeErrorMessage(error));
       }
@@ -153,7 +174,7 @@ export function createGatewayAIAdapter(): AIAdapter {
       }
 
       try {
-        return await request<AIRunRecord>(
+        return await request(
           `/runs/${input.runId}/proposals/${input.proposalId}/apply`,
           {
             method: "POST",

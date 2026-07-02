@@ -3,12 +3,15 @@
 import { useCallback } from "react";
 import useSWR from "swr";
 
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import { getDemoAnalyticsRecommendations } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
-import type { AnalyticsRecommendationsResponse } from "@/lib/types/analytics";
+import { analyticsRecommendationsResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 
-const fetchRecommendations = (url: string) => api.get<AnalyticsRecommendationsResponse>(url);
+type AnalyticsRecommendationsResponse = z.infer<typeof analyticsRecommendationsResponseSchema>;
+
+const fetchRecommendations = createApiFetcher(analyticsRecommendationsResponseSchema);
 
 export function useAnalyticsRecommendations() {
   const isDemoWorkspace = useDemoWorkspaceMode();

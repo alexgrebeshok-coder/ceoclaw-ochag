@@ -40,3 +40,16 @@ export async function parseApiResponse<T>(
 
   return result.data;
 }
+
+export function parseJsonValue<T>(
+  raw: unknown,
+  schema: ZodType<T>,
+  options: { invalidShapeMessage?: string } = {}
+): T {
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    throw new Error(options.invalidShapeMessage ?? "Invalid API response shape");
+  }
+
+  return result.data;
+}

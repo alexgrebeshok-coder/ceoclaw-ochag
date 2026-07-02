@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import type { z } from "zod";
 import useSWR, { mutate, useSWRConfig, type KeyedMutator } from "swr";
 
-import { api, isAuthApiError } from "@/lib/client/api-error";
+import { api, createApiFetcher, isAuthApiError } from "@/lib/client/api-error";
 import {
   buildDashboardStateFromApi,
   normalizeProject,
@@ -22,10 +23,25 @@ import {
   getDemoApiTasks,
   getDemoApiTeam,
 } from "@/lib/demo/workspace-data";
+import {
+  projectsListResponseSchema,
+  risksListResponseSchema,
+  tasksListResponseSchema,
+  teamListResponseSchema,
+  apiProjectSchema,
+  deletedProjectResponseSchema,
+} from "@/lib/validators/client-api-responses";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
 
-const fetcher = <T,>(url: string) => api.get<T>(url);
+const fetchProjects = createApiFetcher(projectsListResponseSchema);
+const fetchTasks = createApiFetcher(tasksListResponseSchema);
+const fetchTeam = createApiFetcher(teamListResponseSchema);
+const fetchRisks = createApiFetcher(risksListResponseSchema);
 type MutateFn<T> = KeyedMutator<T>;
+type ProjectsListResponse = z.infer<typeof projectsListResponseSchema>;
+type TasksListResponse = z.infer<typeof tasksListResponseSchema>;
+type TeamListResponse = z.infer<typeof teamListResponseSchema>;
+type RisksListResponse = z.infer<typeof risksListResponseSchema>;
 
 function buildQuery(filters?: Record<string, string | undefined>): string {
   const params = new URLSearchParams();
@@ -44,13 +60,13 @@ export function useProjects(filters?: { status?: string; direction?: string }): 
   projects: ReturnType<typeof normalizeProject>[];
   isLoading: boolean;
   error: unknown;
-  mutate: KeyedMutator<{ projects: ApiProject[] }>;
+  mutate: KeyedMutator<ProjectsListResponse>;
 } {
   const isDemoWorkspace = useDemoWorkspaceMode();
   const key = `/api/projects${buildQuery(filters)}`;
-  const { data, error, isLoading, mutate: boundMutate } = useSWR<{ projects: ApiProject[] }>(
+  const { data, error, isLoading, mutate: boundMutate } = useSWR<ProjectsListResponse>(
     isDemoWorkspace ? null : key,
-    fetcher,
+    fetchProjects,
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
@@ -65,7 +81,10 @@ export function useProjects(filters?: { status?: string; direction?: string }): 
     });
   }, [filters?.direction, filters?.status]);
   const projects = useMemo(
-    () => (isDemoWorkspace ? demoProjects.map(normalizeProject) : data?.projects?.map(normalizeProject) ?? []),
+    () =>
+      isDemoWorkspace
+        ? demoProjects.map(normalizeProject)
+        : (data?.projects ?? []).map((project) => normalizeProject(project as unknown as ApiProject)),
     [data, demoProjects, isDemoWorkspace]
   );
   const demoMutate = useCallback(async () => ({ projects: demoProjects }), [demoProjects]);
@@ -74,7 +93,7 @@ export function useProjects(filters?: { status?: string; direction?: string }): 
     projects,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as KeyedMutator<{ projects: ApiProject[] }>) : boundMutate,
+    mutate: isDemoWorkspace ? (demoMutate as KeyedMutator<ProjectsListResponse>) : boundMutate,
   };
 }
 
@@ -87,13 +106,13 @@ export function useTasks(filters?: {
   tasks: ReturnType<typeof normalizeTask>[];
   isLoading: boolean;
   error: unknown;
-  mutate: MutateFn<{ tasks: ApiTask[] }>;
+  mutate: MutateFn<TasksListResponse>;
 } {
   const isDemoWorkspace = useDemoWorkspaceMode();
   const key = `/api/tasks${buildQuery(filters)}`;
-  const { data, error, isLoading, mutate: boundMutate } = useSWR<{ tasks: ApiTask[] }>(
+  const { data, error, isLoading, mutate: boundMutate } = useSWR<TasksListResponse>(
     isDemoWorkspace ? null : key,
-    fetcher,
+    fetchTasks,
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
@@ -118,7 +137,7 @@ export function useTasks(filters?: {
     tasks,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<{ tasks: ApiTask[] }>) : boundMutate,
+    mutate: isDemoWorkspace ? (demoMutate as MutateFn<TasksListResponse>) : boundMutate,
   };
 }
 
@@ -126,13 +145,13 @@ export function useTeam(): {
   team: ReturnType<typeof normalizeTeamMember>[];
   isLoading: boolean;
   error: unknown;
-  mutate: MutateFn<{ team: ApiTeamMember[] }>;
+  mutate: MutateFn<TeamListResponse>;
 } {
   const isDemoWorkspace = useDemoWorkspaceMode();
   const key = "/api/team";
-  const { data, error, isLoading, mutate: boundMutate } = useSWR<{ team: ApiTeamMember[] }>(
+  const { data, error, isLoading, mutate: boundMutate } = useSWR<TeamListResponse>(
     isDemoWorkspace ? null : key,
-    fetcher,
+    fetchTeam,
     {
       revalidateOnFocus: false,
       dedupingInterval: 10000,
@@ -149,7 +168,7 @@ export function useTeam(): {
     team,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<{ team: ApiTeamMember[] }>) : boundMutate,
+    mutate: isDemoWorkspace ? (demoMutate as MutateFn<TeamListResponse>) : boundMutate,
   };
 }
 
@@ -157,13 +176,13 @@ export function useRisks(filters?: { projectId?: string; status?: string }): {
   risks: ReturnType<typeof normalizeRisk>[];
   isLoading: boolean;
   error: unknown;
-  mutate: MutateFn<{ risks: ApiRisk[] }>;
+  mutate: MutateFn<RisksListResponse>;
 } {
   const isDemoWorkspace = useDemoWorkspaceMode();
   const key = `/api/risks${buildQuery(filters)}`;
-  const { data: response, error, isLoading, mutate: boundMutate } = useSWR<{ risks: ApiRisk[] }>(
+  const { data: response, error, isLoading, mutate: boundMutate } = useSWR<RisksListResponse>(
     isDemoWorkspace ? null : key,
-    fetcher,
+    fetchRisks,
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
@@ -186,7 +205,7 @@ export function useRisks(filters?: { projectId?: string; status?: string }): {
     risks,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<{ risks: ApiRisk[] }>) : boundMutate,
+    mutate: isDemoWorkspace ? (demoMutate as MutateFn<RisksListResponse>) : boundMutate,
   };
 }
 
@@ -210,17 +229,22 @@ export function useDashboardSnapshot(): {
     async () => {
       try {
         const [projectsResponse, tasksResponse, teamResponse, risksResponse] = await Promise.all([
-          fetcher<{ projects: ApiProject[] }>("/api/projects"),
-          fetcher<{ tasks: ApiTask[] }>("/api/tasks"),
-          fetcher<{ team: ApiTeamMember[] }>("/api/team"),
-          fetcher<{ risks: ApiRisk[] }>("/api/risks"),
+          fetchProjects("/api/projects"),
+          fetchTasks("/api/tasks"),
+          fetchTeam("/api/team"),
+          fetchRisks("/api/risks"),
         ]);
 
         const projects = projectsResponse.projects ?? [];
         const tasks = tasksResponse.tasks ?? [];
         const team = teamResponse.team ?? [];
         const risks = risksResponse.risks ?? [];
-        return buildDashboardStateFromApi({ projects, tasks, team, risks });
+        return buildDashboardStateFromApi({
+          projects: projects as unknown as ApiProject[],
+          tasks: tasks as unknown as ApiTask[],
+          team: team as unknown as ApiTeamMember[],
+          risks: risks as unknown as ApiRisk[],
+        });
       } catch (snapshotError) {
         if (isAuthApiError(snapshotError)) {
           return buildDashboardStateFromApi({
@@ -275,17 +299,17 @@ export function useProjectMutations(): {
   deleteProject: (id: string) => Promise<unknown>;
 } {
   const createProject = useMutation("/api/projects", (data: Record<string, unknown>) =>
-    api.post("/api/projects", data)
+    api.post("/api/projects", data, apiProjectSchema)
   );
 
   const updateProject = useMutation(
     "/api/projects",
     (data: { id: string; payload: Record<string, unknown> }) =>
-      api.put(`/api/projects/${data.id}`, data.payload)
+      api.put(`/api/projects/${data.id}`, data.payload, apiProjectSchema)
   );
 
   const deleteProject = useMutation("/api/projects", (id: string) =>
-    api.delete(`/api/projects/${id}`)
+    api.delete(`/api/projects/${id}`, deletedProjectResponseSchema)
   );
 
   return { createProject, updateProject, deleteProject };

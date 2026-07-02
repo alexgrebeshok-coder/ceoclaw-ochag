@@ -3,12 +3,15 @@
 import { useCallback } from "react";
 import useSWR from "swr";
 
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import { getDemoTeamPerformance } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
-import type { TeamPerformanceResponse } from "@/lib/types/team-performance";
+import { teamPerformanceResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 
-const fetchTeamPerformance = (url: string) => api.get<TeamPerformanceResponse>(url);
+type TeamPerformanceResponse = z.infer<typeof teamPerformanceResponseSchema>;
+
+const fetchTeamPerformance = createApiFetcher(teamPerformanceResponseSchema);
 
 export function useAnalyticsTeamPerformance(projectId?: string) {
   const isDemoWorkspace = useDemoWorkspaceMode();

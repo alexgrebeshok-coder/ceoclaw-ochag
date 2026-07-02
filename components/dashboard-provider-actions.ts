@@ -4,19 +4,25 @@ import { toast } from "sonner";
 import {
   denormalizeProjectStatus,
   denormalizeTaskStatus,
-  type ApiDocument,
-  type ApiMilestone,
-  type ApiProject,
-  type ApiRisk,
-  type ApiTask,
 } from "@/lib/client/normalizers";
 import { api } from "@/lib/client/api-error";
+import {
+  apiDocumentSchema,
+  apiMilestoneSchema,
+  apiProjectSchema,
+  apiRiskSchema,
+  apiTaskSchema,
+  deletedProjectResponseSchema,
+  projectDetailResponseSchema,
+  taskReorderResponseSchema,
+} from "@/lib/validators/client-api-responses";
 import { revalidateAll } from "@/lib/hooks/use-api";
 import type {
   DashboardState,
   TaskStatus,
 } from "@/lib/types";
 import type { MessageKey } from "@/lib/translations";
+import type { z } from "zod";
 
 import {
   createOptimisticProject,
@@ -54,6 +60,44 @@ type EnumLabel = (
     | "riskStatus",
   value: string
 ) => string;
+
+type ParsedProjectDetail = z.infer<typeof projectDetailResponseSchema>;
+
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function readOptionalNumber(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
+}
+
+function readNestedString(record: unknown, key: string): string | undefined {
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    return undefined;
+  }
+
+  const value = record[key as keyof typeof record];
+  return typeof value === "string" ? value : undefined;
+}
+
+function readNestedNumber(record: unknown, key: string): number | undefined {
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    return undefined;
+  }
+
+  const value = record[key as keyof typeof record];
+  return typeof value === "number" ? value : undefined;
+}
+
+function readProjectTasks(project: ParsedProjectDetail): z.infer<typeof apiTaskSchema>[] {
+  if (!Array.isArray(project.tasks)) {
+    return [];
+  }
+
+  return project.tasks.filter(
+    (task): task is z.infer<typeof apiTaskSchema> => apiTaskSchema.safeParse(task).success
+  );
+}
 
 interface CreateDashboardActionsArgs {
   enumLabel: EnumLabel;
@@ -97,22 +141,26 @@ export function createDashboardActions({
     }));
 
     try {
-      await api.post<ApiProject>("/api/projects", {
-        name: values.name,
-        description: values.description,
-        direction: values.direction,
-        status: denormalizeProjectStatus(values.status),
-        priority: values.priority,
-        start: values.start,
-        end: values.end,
-        budgetPlan: values.plannedBudget,
-        budgetFact: values.actualBudget,
-        progress: values.progress,
-        location: values.location,
-        teamIds: state.team
-          .filter((member) => values.team.includes(member.name))
-          .map((member) => member.id),
-      });
+      await api.post(
+        "/api/projects",
+        {
+          name: values.name,
+          description: values.description,
+          direction: values.direction,
+          status: denormalizeProjectStatus(values.status),
+          priority: values.priority,
+          start: values.start,
+          end: values.end,
+          budgetPlan: values.plannedBudget,
+          budgetFact: values.actualBudget,
+          progress: values.progress,
+          location: values.location,
+          teamIds: state.team
+            .filter((member) => values.team.includes(member.name))
+            .map((member) => member.id),
+        },
+        apiProjectSchema
+      );
 
       await refreshMutations();
 
@@ -174,22 +222,26 @@ export function createDashboardActions({
     }));
 
     try {
-      await api.put<ApiProject>(`/api/projects/${projectId}`, {
-        name: values.name,
-        description: values.description,
-        direction: values.direction,
-        budgetPlan: values.plannedBudget,
-        budgetFact: values.actualBudget,
-        start: values.start,
-        end: values.end,
-        location: values.location,
-        priority: values.priority,
-        status: denormalizeProjectStatus(values.status),
-        progress: values.progress,
-        teamIds: state.team
-          .filter((member) => values.team.includes(member.name))
-          .map((member) => member.id),
-      });
+      await api.put(
+        `/api/projects/${projectId}`,
+        {
+          name: values.name,
+          description: values.description,
+          direction: values.direction,
+          budgetPlan: values.plannedBudget,
+          budgetFact: values.actualBudget,
+          start: values.start,
+          end: values.end,
+          location: values.location,
+          priority: values.priority,
+          status: denormalizeProjectStatus(values.status),
+          progress: values.progress,
+          teamIds: state.team
+            .filter((member) => values.team.includes(member.name))
+            .map((member) => member.id),
+        },
+        apiProjectSchema
+      );
 
       await refreshMutations();
 
@@ -224,7 +276,7 @@ export function createDashboardActions({
     }));
 
     try {
-      await api.delete<{ deleted: true }>(`/api/projects/${projectId}`);
+      await api.delete(`/api/projects/${projectId}`, deletedProjectResponseSchema);
       revalidateAll();
       toast.success(t("toast.projectDeleted"), {
         description: t("toast.projectDeletedDesc", {
@@ -270,16 +322,20 @@ export function createDashboardActions({
         payloads.map((payload) => {
           const assigneeId =
             state.team.find((member) => member.name === payload.assignee)?.id ?? null;
-          return api.post<ApiTask>("/api/tasks", {
-            title: payload.title,
-            description: payload.description,
-            projectId: payload.projectId,
-            assigneeId,
-            dueDate: payload.dueDate,
-            status: denormalizeTaskStatus(payload.status ?? "todo"),
-            priority: payload.priority ?? "medium",
-            order: payload.order,
-          });
+          return api.post(
+            "/api/tasks",
+            {
+              title: payload.title,
+              description: payload.description,
+              projectId: payload.projectId,
+              assigneeId,
+              dueDate: payload.dueDate,
+              status: denormalizeTaskStatus(payload.status ?? "todo"),
+              priority: payload.priority ?? "medium",
+              order: payload.order,
+            },
+            apiTaskSchema
+          );
         })
       );
 
@@ -311,81 +367,107 @@ export function createDashboardActions({
     }
 
     try {
-      const original = await api.get<
-        ApiProject & {
-          milestones?: ApiMilestone[];
-          documents?: ApiDocument[];
-        }
-      >(`/api/projects/${projectId}`);
+      const original = await api.get(
+        `/api/projects/${projectId}`,
+        projectDetailResponseSchema
+      );
 
       const teamIds = (original.team ?? [])
         .map((member) => (typeof member === "string" ? null : member.id))
         .filter((memberId): memberId is string => typeof memberId === "string");
 
-      const clonedProject = await api.post<ApiProject>("/api/projects", {
-        name: `${original.name ?? source.name} (копия)`,
-        description: original.description,
-        direction: original.direction,
-        status: "planning",
-        priority: original.priority,
-        start: original.start ?? original.dates?.start ?? source.dates.start,
-        end: original.end ?? original.dates?.end ?? source.dates.end,
-        budgetPlan:
-          original.budgetPlan ?? original.budget?.planned ?? source.budget.planned,
-        budgetFact: 0,
-        progress: 0,
-        location: original.location,
-        teamIds,
-      });
+      const clonedProject = await api.post(
+        "/api/projects",
+        {
+          name: `${original.name ?? source.name} (копия)`,
+          description: original.description,
+          direction: original.direction,
+          status: "planning",
+          priority: original.priority,
+          start:
+            readOptionalString(original.start) ??
+            readNestedString(original.dates, "start") ??
+            source.dates.start,
+          end:
+            readOptionalString(original.end) ??
+            readNestedString(original.dates, "end") ??
+            source.dates.end,
+          budgetPlan:
+            readOptionalNumber(original.budgetPlan) ??
+            readNestedNumber(original.budget, "planned") ??
+            source.budget.planned,
+          budgetFact: 0,
+          progress: 0,
+          location: original.location,
+          teamIds,
+        },
+        apiProjectSchema
+      );
 
-      const sourceTasks = original.tasks ?? [];
+      const sourceTasks = readProjectTasks(original);
       const sourceRisks = Array.isArray(original.risks) ? original.risks : [];
       const sourceMilestones = original.milestones ?? [];
       const sourceDocuments = original.documents ?? [];
 
       await Promise.all([
         ...sourceTasks.map((task) =>
-          api.post<ApiTask>("/api/tasks", {
-            title: task.title,
-            description: task.description,
-            projectId: clonedProject.id,
-            assigneeId: task.assigneeId ?? null,
-            dueDate: task.dueDate,
-            status: "todo",
-            priority: task.priority,
-          })
+          api.post(
+            "/api/tasks",
+            {
+              title: task.title,
+              description: task.description,
+              projectId: clonedProject.id,
+              assigneeId: task.assigneeId ?? null,
+              dueDate: task.dueDate,
+              status: "todo",
+              priority: task.priority,
+            },
+            apiTaskSchema
+          )
         ),
         ...sourceRisks.map((risk) =>
-          api.post<ApiRisk>("/api/risks", {
-            title: risk.title,
-            description: risk.description,
-            projectId: clonedProject.id,
-            ownerId: risk.ownerId ?? null,
-            probability: risk.probability,
-            impact: risk.impact,
-            status: risk.status,
-          })
+          api.post(
+            "/api/risks",
+            {
+              title: risk.title,
+              description: risk.description,
+              projectId: clonedProject.id,
+              ownerId: risk.ownerId ?? null,
+              probability: risk.probability,
+              impact: risk.impact,
+              status: risk.status,
+            },
+            apiRiskSchema
+          )
         ),
         ...sourceMilestones.map((milestone) =>
-          api.post<ApiMilestone>("/api/milestones", {
-            title: milestone.title,
-            description: milestone.description,
-            projectId: clonedProject.id,
-            date: milestone.date,
-            status: "upcoming",
-          })
+          api.post(
+            "/api/milestones",
+            {
+              title: milestone.title,
+              description: milestone.description,
+              projectId: clonedProject.id,
+              date: milestone.date,
+              status: "upcoming",
+            },
+            apiMilestoneSchema
+          )
         ),
         ...sourceDocuments.map((document) =>
-          api.post<ApiDocument>("/api/documents", {
-            title: document.title,
-            description: document.description,
-            projectId: clonedProject.id,
-            filename: document.filename,
-            url: document.url,
-            type: document.type,
-            size: document.size,
-            ownerId: document.ownerId ?? null,
-          })
+          api.post(
+            "/api/documents",
+            {
+              title: document.title,
+              description: document.description,
+              projectId: clonedProject.id,
+              filename: document.filename,
+              url: document.url,
+              type: document.type,
+              size: document.size,
+              ownerId: document.ownerId ?? null,
+            },
+            apiDocumentSchema
+          )
         ),
       ]);
 
@@ -430,16 +512,20 @@ export function createDashboardActions({
       const assigneeId =
         state.team.find((member) => member.name === payload.assignee)?.id ?? null;
 
-      await api.post<ApiTask>("/api/tasks", {
-        title: payload.title,
-        description: payload.description,
-        projectId: payload.projectId,
-        assigneeId,
-        dueDate: payload.dueDate,
-        status: denormalizeTaskStatus(payload.status ?? "todo"),
-        priority: payload.priority ?? "medium",
-        order: payload.order ?? nextOrder,
-      });
+      await api.post(
+        "/api/tasks",
+        {
+          title: payload.title,
+          description: payload.description,
+          projectId: payload.projectId,
+          assigneeId,
+          dueDate: payload.dueDate,
+          status: denormalizeTaskStatus(payload.status ?? "todo"),
+          priority: payload.priority ?? "medium",
+          order: payload.order ?? nextOrder,
+        },
+        apiTaskSchema
+      );
 
       await refreshMutations();
 
@@ -497,9 +583,13 @@ export function createDashboardActions({
     try {
       await Promise.all(
         taskIds.map((id) =>
-          api.put<ApiTask>(`/api/tasks/${id}`, {
-            status: denormalizeTaskStatus(status),
-          })
+          api.put(
+            `/api/tasks/${id}`,
+            {
+              status: denormalizeTaskStatus(status),
+            },
+            apiTaskSchema
+          )
         )
       );
 
@@ -569,10 +659,14 @@ export function createDashboardActions({
         ])
       );
 
-      await api.post<{ reordered: true; count: number }>("/api/tasks/reorder", {
-        projectId,
-        columns: dbColumns,
-      });
+      await api.post(
+        "/api/tasks/reorder",
+        {
+          projectId,
+          columns: dbColumns,
+        },
+        taskReorderResponseSchema
+      );
 
       revalidateAll();
       toast.success(t("toast.tasksReordered"));
@@ -602,9 +696,13 @@ export function createDashboardActions({
     }));
 
     try {
-      await api.put<ApiProject>(`/api/projects/${projectId}`, {
-        status: denormalizeProjectStatus(status),
-      });
+      await api.put(
+        `/api/projects/${projectId}`,
+        {
+          status: denormalizeProjectStatus(status),
+        },
+        apiProjectSchema
+      );
 
       revalidateAll();
       toast.success(t("toast.projectStatus"), {
