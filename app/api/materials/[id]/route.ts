@@ -10,6 +10,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findMaterialTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { materialSchema } from "@/lib/validators/resource-finance";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -22,16 +23,13 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
   try {
     const { id } = await params;
-    const material = await prisma.material.findUnique({
-      where: { id },
-      include: {
-        supplier: { select: { id: true, name: true } },
-        movements: {
-          include: {
-            project: { select: { id: true, name: true } },
-          },
-          orderBy: { date: "desc" },
+    const material = await findMaterialTenantScoped(authResult.accessProfile, id, {
+      supplier: { select: { id: true, name: true } },
+      movements: {
+        include: {
+          project: { select: { id: true, name: true } },
         },
+        orderBy: { date: "desc" },
       },
     });
     if (!material) return notFound("Material not found");
