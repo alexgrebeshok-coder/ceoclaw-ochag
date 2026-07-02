@@ -10,6 +10,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findSupplierTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { supplierSchema } from "@/lib/validators/resource-finance";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -22,15 +23,12 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
   try {
     const { id } = await params;
-    const supplier = await prisma.supplier.findUnique({
-      where: { id },
-      include: {
-        contracts: {
-          select: { id: true, title: true, amount: true, paidAmount: true, status: true },
-        },
-        materials: {
-          select: { id: true, name: true, currentStock: true, unit: true },
-        },
+    const supplier = await findSupplierTenantScoped(authResult.accessProfile, id, {
+      contracts: {
+        select: { id: true, title: true, amount: true, paidAmount: true, status: true },
+      },
+      materials: {
+        select: { id: true, name: true, currentStock: true, unit: true },
       },
     });
     if (!supplier) return notFound("Supplier not found");
