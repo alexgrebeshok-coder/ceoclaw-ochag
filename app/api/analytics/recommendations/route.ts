@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { authorizeRequest } from "@/app/api/middleware/auth";
 import { loadExecutiveSnapshot } from "@/lib/briefs/snapshot";
 import { buildPortfolioPlanFactSummary } from "@/lib/plan-fact/service";
 import type { PlanFactWarning } from "@/lib/plan-fact/types";
@@ -20,6 +21,11 @@ type RecommendationRecord = {
 };
 
 export async function GET(request: NextRequest) {
+  const authResult = await authorizeRequest(request);
+  if (authResult instanceof NextResponse) {
+    return authResult;
+  }
+
   try {
     const runtimeState = getServerRuntimeState();
 

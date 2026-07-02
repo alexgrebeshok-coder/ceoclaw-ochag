@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { authorizeRequest } from "@/app/api/middleware/auth";
 import { buildAlertFeed } from "@/lib/alerts/scoring";
 import { resolveBriefLocale } from "@/lib/briefs/locale";
 import { loadExecutiveSnapshot } from "@/lib/briefs/snapshot";
@@ -14,6 +15,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  const authResult = await authorizeRequest(request);
+  if (authResult instanceof NextResponse) {
+    return authResult;
+  }
+
   try {
     const runtimeState = getServerRuntimeState();
 
