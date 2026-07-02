@@ -139,7 +139,9 @@ describe("heartbeat scheduler", () => {
       "http://localhost:4010/api/orchestration/heartbeat/execute",
       expect.objectContaining({
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: expect.objectContaining({
+          "Content-Type": "application/json",
+        }),
         body: JSON.stringify({
           runId: "run-1",
           agentId: "agent-1",
@@ -147,6 +149,7 @@ describe("heartbeat scheduler", () => {
           wakeupRequestId: "wakeup-1",
           task: "Check budget variance",
         }),
+        signal: expect.any(AbortSignal),
       })
     );
   });

@@ -542,8 +542,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     return nextSession.id;
   };
 
-  const startRun = useCallback(
-    async (prompt: string, quickAction?: AIQuickActionDefinition) => {
+  const startRun = async (prompt: string, quickAction?: AIQuickActionDefinition) => {
       const trimmedPrompt = prompt.trim();
       if (!trimmedPrompt) {
         return;
@@ -623,24 +622,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         setIsSubmitting(false);
         clearAbortControllerIfCurrent(abortControllerRef, runAbortController);
       }
-    },
-    [
-      adapter,
-      aiResponseLocale,
-      activeContext,
-      currentSessionId,
-      isChatPage,
-      locale,
-      notifications,
-      projects,
-      risks,
-      selectedAgentId,
-      sessions,
-      t,
-      tasks,
-      team,
-    ]
-  );
+  };
 
   startRunRef.current = startRun;
 

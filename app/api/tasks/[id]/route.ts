@@ -175,7 +175,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
       return notFound("Task not found");
     }
 
-    let currentTask:
+    const currentTask:
       | {
           id: string;
           projectId: string;
