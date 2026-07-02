@@ -43,21 +43,21 @@ export function usePersistentState<T>(
       }
 
       try {
-        const newValue = value instanceof Function ? value(storedValue) : value;
-        window.localStorage.setItem(key, JSON.stringify(newValue));
-        setStoredValue(newValue);
-        
-        // Dispatch custom event for same-tab sync
-        window.dispatchEvent(
-          new CustomEvent("persistent-storage", {
-            detail: { key, value: newValue },
-          })
-        );
+        setStoredValue((prev) => {
+          const newValue = value instanceof Function ? value(prev) : value;
+          window.localStorage.setItem(key, JSON.stringify(newValue));
+          window.dispatchEvent(
+            new CustomEvent("persistent-storage", {
+              detail: { key, value: newValue },
+            })
+          );
+          return newValue;
+        });
       } catch (error) {
         console.warn(`[usePersistentState] Error setting "${key}":`, error);
       }
     },
-    [key, storedValue]
+    [key]
   );
 
   // Remove from localStorage
