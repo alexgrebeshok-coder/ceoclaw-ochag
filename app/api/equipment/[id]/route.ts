@@ -10,6 +10,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { equipmentSchema } from "@/lib/validators/resource-finance";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -22,8 +23,22 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
   try {
     const { id } = await params;
-    const equipment = await prisma.equipment.findUnique({
-      where: { id },
+    // Tenant-scoping (аудит C2): Equipment — вложенный ресурс (projectId nullable,
+    // прямой связи с воркспейсом нет, только projectId→project.workspaceId), поэтому
+    // ограничиваем по воркспейсу родительского project (план 1.1, шаг 9: валидация
+    // принадлежности родителя). permission VIEW_TASKS проверяет право «смотреть
+    // задачи», но НЕ принадлежность чужому воркспейсу — без этого фильтра чужой UUID
+    // открывает оборудование любой организации (IDOR). findFirst (НЕ findUnique):
+    // workspaceId не входит в уникальный ключ Equipment, фильтр возможен только через
+    // relation-where. Нюанс nullable projectId: оборудование без project не имеет
+    // tenant-связи → не возвращается (404, безопасный дефолт — нет доказательства
+    // принадлежности актору, утечки нет).
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Equipment not found");
+    }
+    const equipment = await prisma.equipment.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       include: {
         project: { select: { id: true, name: true } },
         assignments: {
