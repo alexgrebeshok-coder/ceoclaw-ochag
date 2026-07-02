@@ -18,6 +18,7 @@ import { authorizeRequest } from "@/app/api/middleware/auth";
 import { getRouter } from "@/lib/ai/providers";
 import type { Message, ChatOptions } from "@/packages/engine/src/ai/providers";
 import { estimateMessagesTokens, estimateTokens } from "@/lib/ai/cost-tracker";
+import { streamClientErrorMessage } from "@/lib/ai/stream-error-message";
 import { logger } from "@/lib/logger";
 import { NextResponse } from "next/server";
 
@@ -145,7 +146,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         logger.error("stream: non-streaming fallback failed", { error: msg });
-        write({ type: "error", message: msg });
+        write({ type: "error", message: streamClientErrorMessage(err) });
       }
     });
   }
@@ -174,7 +175,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       logger.error("stream: SSE generator error", { error: msg, agentId });
-      write({ type: "error", message: msg });
+      write({ type: "error", message: streamClientErrorMessage(err) });
     }
   });
 }
