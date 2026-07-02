@@ -1,18 +1,11 @@
 /**
- * Admin API - Minimal migration for User table only
+ * One-off admin task (former GET /api/admin/migrate)
+ * Run: npm run admin:migrate
  */
 
-import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { NextRequest } from "next/server";
-import { authorizeAdminRoute } from "../_utils";
 
-export async function GET(request: NextRequest) {
-  const authResult = await authorizeAdminRoute(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+async function main() {
   try {
     // Only create User table - needed for registration
     await prisma.$executeRaw`
@@ -29,15 +22,21 @@ export async function GET(request: NextRequest) {
       );
     `;
     
-    return NextResponse.json({ 
+    console.log(JSON.stringify({ 
       success: true, 
       message: 'User table ready'
-    });
+    }, null, 2));
   } catch (error) {
-    console.error('Migration error:', error);
-    return NextResponse.json({ 
-      success: false, 
-      error: String(error)
-    }, { status: 500 });
+    console.error(error);
+    process.exitCode = 1;
   }
 }
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

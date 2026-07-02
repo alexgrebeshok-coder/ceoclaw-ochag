@@ -1,17 +1,11 @@
 /**
- * Admin API - Seed initial data for CEOClaw
+ * One-off admin task (former GET /api/admin/seed)
+ * Run: npm run admin:seed
  */
 
-import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { authorizeAdminRoute } from "../_utils";
 
-export async function GET(request: NextRequest) {
-  const authResult = await authorizeAdminRoute(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+async function main() {
   try {
     const results: string[] = [];
 
@@ -254,16 +248,22 @@ export async function GET(request: NextRequest) {
     });
     results.push('Memory: Initial facts created');
 
-    return NextResponse.json({ 
+    console.log(JSON.stringify({ 
       success: true, 
       message: 'Database seeded successfully',
       results
-    });
+    }, null, 2));
   } catch (error) {
-    console.error('Seed error:', error);
-    return NextResponse.json({ 
-      success: false, 
-      error: String(error)
-    }, { status: 500 });
+    console.error(error);
+    process.exitCode = 1;
   }
 }
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
