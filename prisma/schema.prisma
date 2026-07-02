@@ -1,3 +1,6 @@
+// Canonical Prisma schema — single source of truth for CLI (generate, validate, migrate).
+// Do not add sibling .prisma files or merged.prisma; see doc/adr/002-prisma-split.md (R2).
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -1132,7 +1135,7 @@ model WorkspaceMembership {
 }
 
 model Approval {
-  id            String    @id
+  id            String         @id
   type          String // task_creation, risk_mitigation, budget_change, report_publish, ai_action
   entityType    String // task, risk, project, report, ai_run
   entityId      String?
@@ -1143,11 +1146,11 @@ model Approval {
   reviewedById  String?
   comment       String?
   metadata      String? // JSON string for type-specific data
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime       @default(now())
   reviewedAt    DateTime?
   expiresAt     DateTime?
-  requestedBy   User?     @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: SetNull)
-  reviewedBy    User?     @relation("ApprovalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  requestedBy   User?          @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  reviewedBy    User?          @relation("ApprovalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([requestedById])
@@ -1319,24 +1322,24 @@ model ProjectDocumentChunk {
 // ═══════════════════════════════════════════════════════════════════════════
 
 model Agent {
-  id                 String   @id @default(cuid())
+  id                 String      @id @default(cuid())
   workspaceId        String
   definitionId       String?
   name               String
   slug               String
-  role               String   @default("engineer")
+  role               String      @default("engineer")
   status             AgentStatus @default(idle)
   reportsToId        String?
-  reportsTo          Agent?   @relation("AgentOrgChart", fields: [reportsToId], references: [id], onDelete: SetNull)
-  reports            Agent[]  @relation("AgentOrgChart")
-  adapterType        String   @default("internal")
-  adapterConfig      String   @default("{}")
-  runtimeConfig      String   @default("{}")
-  budgetMonthlyCents Int      @default(0)
-  spentMonthlyCents  Int      @default(0)
-  permissions        String   @default("{}")
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  reportsTo          Agent?      @relation("AgentOrgChart", fields: [reportsToId], references: [id], onDelete: SetNull)
+  reports            Agent[]     @relation("AgentOrgChart")
+  adapterType        String      @default("internal")
+  adapterConfig      String      @default("{}")
+  runtimeConfig      String      @default("{}")
+  budgetMonthlyCents Int         @default(0)
+  spentMonthlyCents  Int         @default(0)
+  permissions        String      @default("{}")
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
   apiKeys             AgentApiKey[]
   runtimeState        AgentRuntimeState?
