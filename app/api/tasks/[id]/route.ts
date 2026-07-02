@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { AuditLogger } from "@/lib/audit";
 import { jsonError } from "@/lib/server/api-utils";
-import { PermissionManager } from "@/lib/permissions";
+import { requireGranularPermission } from "@/lib/server/rbac-guard";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -132,16 +132,13 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
 
   const { id } = await params;
 
-  // Granular RBAC (пилот): update задачи. Coarse VIEW_TASKS проходит даже для read-only
-  // ролей — здесь granular даёт точность, которой нет у coarse (Фаза 2 §5.2 / §1.4).
-  const granularAllowed = await PermissionManager.canUpdate(
-    authResult.accessProfile.userId,
-    "task",
-    id,
-    "user",
-  );
-  if (!granularAllowed) {
-    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "task",
+    action: "update",
+    resourceId: id,
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {
@@ -272,16 +269,13 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
 
   const { id } = await params;
 
-  // Granular RBAC (пилот): delete задачи. Coarse VIEW_TASKS проходит для read-only —
-  // granular блокирует (Фаза 2 §5.2).
-  const granularAllowed = await PermissionManager.canDelete(
-    authResult.accessProfile.userId,
-    "task",
-    id,
-    "user",
-  );
-  if (!granularAllowed) {
-    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "task",
+    action: "delete",
+    resourceId: id,
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {

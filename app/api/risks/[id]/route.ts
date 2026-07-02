@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
+import { requireGranularPermission } from "@/lib/server/rbac-guard";
 import {
   databaseUnavailable,
   isPrismaNotFoundError,
@@ -95,14 +96,24 @@ async function updateRisk(request: NextRequest, { params }: RouteContext) {
     return authResult;
   }
 
+  const { id } = await params;
+
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "risk",
+    action: "update",
+    resourceId: id,
+  });
+  if (granularDenied) {
+    return granularDenied;
+  }
+
   try {
     const runtime = getServerRuntimeState();
 
-        if (!runtime.databaseConfigured) {
+    if (!runtime.databaseConfigured) {
       return databaseUnavailable(runtime.dataMode);
     }
 
-    const { id } = await params;
     const body = (await request.json()) as Record<string, unknown>;
     const current = await prisma.risk.findUnique({
       where: { id },
@@ -185,14 +196,24 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
     return authResult;
   }
 
+  const { id } = await params;
+
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "risk",
+    action: "delete",
+    resourceId: id,
+  });
+  if (granularDenied) {
+    return granularDenied;
+  }
+
   try {
     const runtime = getServerRuntimeState();
 
-        if (!runtime.databaseConfigured) {
+    if (!runtime.databaseConfigured) {
       return databaseUnavailable(runtime.dataMode);
     }
 
-    const { id } = await params;
     await prisma.risk.delete({
       where: { id },
     });

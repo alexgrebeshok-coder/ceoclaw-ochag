@@ -159,7 +159,7 @@ describe("expenses write — granular RBAC pilot", () => {
     const res = await updateExpense(req, context("expense-1"));
 
     expect(res.status).toBe(403);
-    expect(mocks.canUpdate).toHaveBeenCalledWith(MEMBER, "expense", "expense-1", "user");
+    expect(mocks.canUpdate).toHaveBeenCalledWith(MEMBER, "expense", "expense-1");
     expect(mocks.expenseUpdate).not.toHaveBeenCalled();
   });
 

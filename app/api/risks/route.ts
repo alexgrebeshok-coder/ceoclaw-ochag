@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
+import { requireGranularPermission } from "@/lib/server/rbac-guard";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
   databaseUnavailable,
@@ -104,6 +105,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const authResult = await authorizeRequest(request);
   if (authResult instanceof NextResponse) {
     return authResult;
+  }
+
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "risk",
+    action: "create",
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {

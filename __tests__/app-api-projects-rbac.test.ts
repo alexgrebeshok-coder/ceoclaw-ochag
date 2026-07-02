@@ -176,7 +176,7 @@ describe("projects write — granular RBAC pilot", () => {
     const res = await updateProject(req, context("project-1"));
 
     expect(res.status).toBe(403);
-    expect(mocks.canUpdate).toHaveBeenCalledWith(MEMBER, "project", "project-1", "user");
+    expect(mocks.canUpdate).toHaveBeenCalledWith(MEMBER, "project", "project-1");
     expect(mocks.projectUpdate).not.toHaveBeenCalled();
   });
 

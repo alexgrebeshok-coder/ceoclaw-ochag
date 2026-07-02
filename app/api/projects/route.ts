@@ -5,7 +5,7 @@ import { authorizeRequest } from "@/app/api/middleware/auth";
 import { AuditLogger } from "@/lib/audit";
 import { jsonError } from "@/lib/server/api-utils";
 import { prisma } from "@/lib/prisma";
-import { PermissionManager } from "@/lib/permissions";
+import { requireGranularPermission } from "@/lib/server/rbac-guard";
 import { enforceProjectLimit } from "@/lib/billing";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -242,14 +242,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   // Granular RBAC (пилот): create не требует resourceId. Coarse MANAGE_TASKS уже прошёл;
   // здесь тонкая проверка granular-роли (Фаза 2, docs/RBAC_GRANULAR_PLAN.md §5.2).
-  const granularAllowed = await PermissionManager.canPerform(
-    authResult.accessProfile.userId,
-    "project:create",
-    undefined,
-    "user",
-  );
-  if (!granularAllowed) {
-    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "project",
+    action: "create",
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { AuditLogger } from "@/lib/audit";
 import { jsonError } from "@/lib/server/api-utils";
-import { PermissionManager } from "@/lib/permissions";
+import { requireGranularPermission } from "@/lib/server/rbac-guard";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -153,15 +153,13 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
 
   const { id } = await params;
 
-  // Granular RBAC (пилот): update требует resourceId = id проекта (Фаза 2 §5.2).
-  const granularAllowed = await PermissionManager.canUpdate(
-    authResult.accessProfile.userId,
-    "project",
-    id,
-    "user",
-  );
-  if (!granularAllowed) {
-    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "project",
+    action: "update",
+    resourceId: id,
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {
@@ -291,15 +289,13 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
 
   const { id } = await params;
 
-  // Granular RBAC (пилот): delete проекта (Фаза 2 §5.2).
-  const granularAllowed = await PermissionManager.canDelete(
-    authResult.accessProfile.userId,
-    "project",
-    id,
-    "user",
-  );
-  if (!granularAllowed) {
-    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "project",
+    action: "delete",
+    resourceId: id,
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {

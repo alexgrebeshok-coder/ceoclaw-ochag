@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { AuditLogger } from "@/lib/audit";
 import { jsonError } from "@/lib/server/api-utils";
-import { PermissionManager } from "@/lib/permissions";
+import { requireGranularPermission } from "@/lib/server/rbac-guard";
 import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
@@ -155,14 +155,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   // Granular RBAC (пилот): create задачи (Фаза 2 §5.2). Coarse MANAGE_TASKS уже прошёл.
-  const granularAllowed = await PermissionManager.canPerform(
-    authResult.accessProfile.userId,
-    "task:create",
-    undefined,
-    "user",
-  );
-  if (!granularAllowed) {
-    return jsonError(403, "PERMISSION_DENIED", "Granular RBAC: action not permitted.");
+  const granularDenied = await requireGranularPermission(authResult, {
+    resource: "task",
+    action: "create",
+  });
+  if (granularDenied) {
+    return granularDenied;
   }
 
   try {
