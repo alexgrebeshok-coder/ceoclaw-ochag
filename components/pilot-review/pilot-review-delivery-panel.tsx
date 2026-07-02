@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { pilotReviewDeliveryStateSchema } from "@/lib/validators/client-api-responses";
 import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
 import type {
   PilotReviewDeliveryPolicyExecutionSummary,
@@ -59,16 +61,12 @@ export function PilotReviewDeliveryPanel({
       const response = await fetch("/api/pilot-review/policies", {
         cache: "no-store",
       });
-      const payload = (await response.json()) as
-        | (DeliveryStatePayload & DeliveryStateErrorPayload)
-        | DeliveryStateErrorPayload;
+      const payload = await parseApiResponse(response, pilotReviewDeliveryStateSchema, {
+        errorMessage: "Failed to load governance delivery state.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to load governance delivery state.");
-      }
-
-      setPolicies((payload as DeliveryStatePayload).policies ?? []);
-      setHistory((payload as DeliveryStatePayload).history ?? []);
+      setPolicies((payload.policies ?? []) as PilotReviewDeliveryPolicyRecord[]);
+      setHistory((payload.history ?? []) as BriefDeliveryLedgerRecord[]);
       setError(null);
     } catch (loadingError) {
       setError(

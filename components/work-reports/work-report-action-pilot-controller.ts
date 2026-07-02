@@ -8,6 +8,8 @@ import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
 import type { WorkReportSignalPacket, WorkReportView } from "@/lib/work-reports/types";
 import type { WorkReportSignalPacketEmailDeliveryResult } from "@/lib/work-reports/signal-packet-email";
 import type { WorkReportSignalPacketTelegramDeliveryResult } from "@/lib/work-reports/signal-packet-telegram";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { aiRunRecordSchema } from "@/lib/validators/client-api-responses";
 
 export function useWorkReportActionPilotController({
   candidates,
@@ -76,10 +78,10 @@ export function useWorkReportActionPilotController({
               return entry;
             }
 
-            const run = (await response.json()) as AIRunRecord;
+            const run = await parseApiResponse(response, aiRunRecordSchema);
             return {
               ...entry,
-              run,
+              run: run as AIRunRecord,
             };
           })
         );

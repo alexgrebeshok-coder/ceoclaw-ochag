@@ -15,8 +15,9 @@ import Link from 'next/link';
 import {
   normalizeChatConfidence,
   normalizeChatFacts,
-  type AIChatResponsePayload,
 } from '@/lib/ai/chat-response';
+import { parseApiResponse } from '@/lib/client/parse-api-response';
+import { aiChatResponseSchema } from '@/lib/validators/client-api-responses';
 import type { AIConfidenceSummary, AIEvidenceFact } from '@/lib/ai/types';
 
 // ============================================
@@ -103,9 +104,11 @@ export function AIChatWidget({ projectId, className }: ChatWidgetProps) {
         }),
       });
 
-      const data = (await response.json()) as AIChatResponsePayload;
+      const data = await parseApiResponse(response, aiChatResponseSchema, {
+        errorMessage: 'Не удалось получить ответ AI',
+      });
 
-      if (data.success) {
+      if (data.success === true) {
         const assistantMessage: Message = {
           id: `msg_${Date.now() + 1}`,
           role: 'assistant',

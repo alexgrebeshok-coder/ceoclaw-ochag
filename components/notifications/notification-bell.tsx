@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { notificationsListSchema } from "@/lib/validators/client-api-responses";
 
 interface Notification {
   id: string;
@@ -32,7 +34,7 @@ export const NotificationBell = React.memo(function NotificationBell() {
   const fetchNotifications = useCallback(async () => {
     try {
       const response = await fetch("/api/notifications?userId=default");
-      const data = await response.json();
+      const data = await parseApiResponse(response, notificationsListSchema);
       setNotifications(data.notifications || []);
       setUnreadCount(data.unreadCount || 0);
     } catch (error) {
