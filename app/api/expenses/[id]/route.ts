@@ -13,6 +13,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { updateExpenseSchema } from "@/lib/validators/expense";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -30,8 +31,19 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
   try {
     const { id } = await params;
-    const expense = await prisma.expense.findUnique({
-      where: { id },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Expense not found");
+    }
+    // Tenant-scoping (аудит C2): Expense — вложенный ресурс (без прямого workspaceId,
+    // только projectId→project.workspaceId), поэтому ограничиваем по воркспейсу
+    // родительского project (план 1.1, шаг 7: валидация принадлежности родителя).
+    // permission VIEW_TASKS проверяет право «смотреть задачи», но НЕ принадлежность
+    // чужому воркспейсу — без этого фильтра чужой UUID открывает расход любой
+    // организации (IDOR). findFirst (НЕ findUnique): workspaceId не входит в
+    // уникальный ключ Expense, фильтр возможен только через relation-where.
+    const expense = await prisma.expense.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       include: {
         project: {
           select: { id: true, name: true },
