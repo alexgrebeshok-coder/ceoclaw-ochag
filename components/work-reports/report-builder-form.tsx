@@ -27,6 +27,7 @@ export function ReportBuilderForm({
     "delivery"
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,6 +86,7 @@ export function ReportBuilderForm({
       setMessage(
         `Отчёт ${"reportNumber" in data && data.reportNumber ? data.reportNumber : ""} создан и отправлен на review.`
       );
+      setFormKey((current) => current + 1);
       router.refresh();
     } catch (submissionError) {
       setError(
@@ -122,7 +124,7 @@ export function ReportBuilderForm({
           </div>
         ) : null}
 
-        <form className="grid gap-4" onSubmit={handleSubmit}>
+        <form key={formKey} className="grid gap-4" onSubmit={handleSubmit}>
           <label className="grid gap-2 text-sm">
             <span className="font-medium text-[var(--ink)]">Проект</span>
             <select
