@@ -10,6 +10,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { mapBoardRecordToView } from "@/lib/kanban/mapper";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 
 /**
@@ -34,9 +35,14 @@ export async function GET(request: NextRequest) {
       return databaseUnavailable(runtime.dataMode);
     }
 
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return NextResponse.json([]);
+    }
+
     if (projectId) {
-      const project = await prisma.project.findUnique({
-        where: { id: projectId },
+      const project = await prisma.project.findFirst({
+        where: { id: projectId, workspaceId: { in: workspaces } },
         select: { id: true },
       });
 
@@ -46,7 +52,10 @@ export async function GET(request: NextRequest) {
     }
 
     const boards = await prisma.board.findMany({
-      where: projectId ? { projectId } : undefined,
+      where: {
+        ...(projectId ? { projectId } : {}),
+        project: { workspaceId: { in: workspaces } },
+      },
       select: {
         id: true,
         name: true,
@@ -127,8 +136,8 @@ export async function POST(request: NextRequest) {
       return databaseUnavailable(runtime.dataMode);
     }
 
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, workspaceId: { in: await accessibleWorkspaceIds(authResult.accessProfile) } },
       select: { id: true },
     });
 
