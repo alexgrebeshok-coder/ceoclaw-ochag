@@ -20,6 +20,7 @@ import { createAIAdapter, type ClientAIAdapterMode } from "@/lib/ai/adapter";
 import { createDesktopLocalGatewayAdapter } from "@/lib/ai/desktop-local-gateway-adapter";
 import { getDesktopLocalGatewayStatus } from "@/lib/desktop/local-gateway";
 import { AUTO_AGENT_ID, aiAgents, getAgentById } from "@/lib/ai/agents";
+import { clearAbortControllerIfCurrent } from "@/lib/ai/abort-controller-guard";
 import { resolveAgentId } from "@/lib/ai/auto-routing";
 import { getQuickActionsForContext } from "@/lib/ai/quick-actions";
 import type {
@@ -533,90 +534,105 @@ export function AIProvider({ children }: { children: ReactNode }) {
     return nextSession.id;
   };
 
-  const startRun = async (prompt: string, quickAction?: AIQuickActionDefinition) => {
-    const trimmedPrompt = prompt.trim();
-    if (!trimmedPrompt) {
-      return;
-    }
-    if (submissionInFlightRef.current) {
-      return;
-    }
-
-    const contextSnapshot = buildSnapshot();
-    const requestedAgentId = quickAction?.agentId ?? selectedAgentId;
-    const resolvedAgentId = resolveAgentId(requestedAgentId, contextSnapshot, trimmedPrompt);
-    const agent = getAgentById(resolvedAgentId) ?? getAgentById("portfolio-analyst");
-    if (!agent) return;
-
-    const now = Date.now();
-    const remainingMs = lastRunStartedAtRef.current + MIN_TIME_BETWEEN_RUNS - now;
-    if (remainingMs > 0) {
-      if (!isChatPage) {
-        setIsDrawerOpen(true);
-      }
-      toast(t("toast.aiRateLimited"), {
-        description: t("toast.aiRateLimitedDesc", {
-          seconds: Math.max(1, Math.ceil(remainingMs / 1000)),
-        }),
-      });
-      return;
-    }
-
-    const sessionId = ensureActiveSessionId();
-
-    lastRunStartedAtRef.current = now;
-    submissionInFlightRef.current = true;
-    if (!isChatPage) {
-      setIsDrawerOpen(true);
-    }
-    setIsSubmitting(true);
-
-    // Create new abort controller for this run
-    abortControllerRef.current = new AbortController();
-
-    try {
-      const run = await adapter.runAgent({
-        agent,
-        prompt: trimmedPrompt,
-        context: contextSnapshot,
-        quickAction,
-        sessionId,
-        signal: abortControllerRef.current.signal,
-      });
-
-      const nextRun = {
-        ...run,
-        sessionId,
-      };
-
-      mergeRun(nextRun);
-      setCurrentSessionId(sessionId);
-      setSelectedRunId(nextRun.id);
-      queuePoll(nextRun.id);
-    } catch (error) {
-      // Handle abort error gracefully
-      if (error instanceof Error && error.name === 'AbortError') {
-        // User cancelled - no action needed
+  const startRun = useCallback(
+    async (prompt: string, quickAction?: AIQuickActionDefinition) => {
+      const trimmedPrompt = prompt.trim();
+      if (!trimmedPrompt) {
         return;
       }
-      // Handle 503 Service Unavailable (no providers configured)
-      const errorWithStatus = error as { status?: number };
-      if (errorWithStatus.status === 503) {
-        toast.error("AI сервис временно недоступен", {
-          description: "Настройте API ключи в настройках"
+      if (submissionInFlightRef.current) {
+        return;
+      }
+
+      const contextSnapshot = buildSnapshot();
+      const requestedAgentId = quickAction?.agentId ?? selectedAgentId;
+      const resolvedAgentId = resolveAgentId(requestedAgentId, contextSnapshot, trimmedPrompt);
+      const agent = getAgentById(resolvedAgentId) ?? getAgentById("portfolio-analyst");
+      if (!agent) return;
+
+      const now = Date.now();
+      const remainingMs = lastRunStartedAtRef.current + MIN_TIME_BETWEEN_RUNS - now;
+      if (remainingMs > 0) {
+        if (!isChatPage) {
+          setIsDrawerOpen(true);
+        }
+        toast(t("toast.aiRateLimited"), {
+          description: t("toast.aiRateLimitedDesc", {
+            seconds: Math.max(1, Math.ceil(remainingMs / 1000)),
+          }),
         });
         return;
       }
-      toast.error(t("toast.aiRunFailed"), {
-        description:
-          error instanceof Error ? error.message : t("toast.aiRunFailedDesc"),
-      });
-    } finally {
-      submissionInFlightRef.current = false;
-      setIsSubmitting(false);
-      abortControllerRef.current = null;
-    }
-  };
+
+      const sessionId = ensureActiveSessionId();
+
+      lastRunStartedAtRef.current = now;
+      submissionInFlightRef.current = true;
+      if (!isChatPage) {
+        setIsDrawerOpen(true);
+      }
+      setIsSubmitting(true);
+
+      const runAbortController = new AbortController();
+      abortControllerRef.current = runAbortController;
+
+      try {
+        const run = await adapter.runAgent({
+          agent,
+          prompt: trimmedPrompt,
+          context: contextSnapshot,
+          quickAction,
+          sessionId,
+          signal: runAbortController.signal,
+        });
+
+        const nextRun = {
+          ...run,
+          sessionId,
+        };
+
+        mergeRun(nextRun);
+        setCurrentSessionId(sessionId);
+        setSelectedRunId(nextRun.id);
+        queuePoll(nextRun.id);
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          return;
+        }
+        const errorWithStatus = error as { status?: number };
+        if (errorWithStatus.status === 503) {
+          toast.error("AI сервис временно недоступен", {
+            description: "Настройте API ключи в настройках",
+          });
+          return;
+        }
+        toast.error(t("toast.aiRunFailed"), {
+          description:
+            error instanceof Error ? error.message : t("toast.aiRunFailedDesc"),
+        });
+      } finally {
+        submissionInFlightRef.current = false;
+        setIsSubmitting(false);
+        clearAbortControllerIfCurrent(abortControllerRef, runAbortController);
+      }
+    },
+    [
+      adapter,
+      aiResponseLocale,
+      activeContext,
+      currentSessionId,
+      isChatPage,
+      locale,
+      notifications,
+      projects,
+      risks,
+      selectedAgentId,
+      sessions,
+      t,
+      tasks,
+      team,
+    ]
+  );
 
   const stopGeneration = useCallback(() => {
     if (abortControllerRef.current) {
@@ -627,17 +643,19 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const regenerateRun = useCallback(async (runId: string) => {
-    const run = runs.find(r => r.id === runId);
-    if (!run) {
-      toast.error("Сообщение не найдено");
-      return;
-    }
+  const regenerateRun = useCallback(
+    async (runId: string) => {
+      const run = runs.find((r) => r.id === runId);
+      if (!run) {
+        toast.error("Сообщение не найдено");
+        return;
+      }
 
-    // Re-run with same prompt
-    toast.info("Повторная генерация...");
-    await startRun(run.prompt);
-  }, [runs]);
+      toast.info("Повторная генерация...");
+      await startRun(run.prompt);
+    },
+    [runs, startRun]
+  );
 
   return (
     <AIWorkspaceContext.Provider
