@@ -3,13 +3,24 @@
 import { useEffect, useState } from "react";
 
 import type { AIRunTrace } from "@/lib/ai/trace";
-import type { AIRunRecord } from "@/lib/ai/types";
 import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
 import type { WorkReportSignalPacket, WorkReportView } from "@/lib/work-reports/types";
 import type { WorkReportSignalPacketEmailDeliveryResult } from "@/lib/work-reports/signal-packet-email";
 import type { WorkReportSignalPacketTelegramDeliveryResult } from "@/lib/work-reports/signal-packet-telegram";
+import {
+  parseAIRunRecordResponse,
+  parseWorkReportSignalPacketResponse,
+  toAIRunRecord,
+} from "@/lib/client/ai-run-record";
+import { parseAIRunTraceResponse } from "@/lib/client/ai-run-trace";
 import { parseApiResponse } from "@/lib/client/parse-api-response";
-import { aiRunRecordSchema, apiErrorPayloadSchema } from "@/lib/validators/client-api-responses";
+import {
+  aiRunRecordSchema,
+  apiErrorPayloadSchema,
+  workReportSignalDeliveryHistoryResponseSchema,
+  workReportSignalEmailDeliveryResponseSchema,
+  workReportSignalTelegramDeliveryResponseSchema,
+} from "@/lib/validators/client-api-responses";
 
 export function useWorkReportActionPilotController({
   candidates,
@@ -81,7 +92,7 @@ export function useWorkReportActionPilotController({
             const run = await parseApiResponse(response, aiRunRecordSchema);
             return {
               ...entry,
-              run: run as unknown as AIRunRecord,
+              run: toAIRunRecord(run),
             };
           })
         );
@@ -120,16 +131,15 @@ export function useWorkReportActionPilotController({
           packet: nextPacket,
         }),
       });
-      const payload = (await response.json()) as
-        | { history?: BriefDeliveryLedgerRecord[]; error?: { message?: string } }
-        | { error?: { message?: string } };
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось загрузить delivery history.");
-      }
-
-      const successPayload = payload as { history?: BriefDeliveryLedgerRecord[] };
-      setDeliveryHistory(successPayload.history ?? []);
+      const payload = await parseApiResponse(
+        response,
+        workReportSignalDeliveryHistoryResponseSchema,
+        {
+          invalidShapeMessage: "Invalid delivery history response.",
+          errorMessage: "Не удалось загрузить delivery history.",
+        }
+      );
+      setDeliveryHistory(payload.history ?? []);
     } catch (historyLoadingError) {
       setHistoryError(
         historyLoadingError instanceof Error
@@ -150,15 +160,14 @@ export function useWorkReportActionPilotController({
 
     try {
       const response = await fetch(`/api/ai/runs/${runId}/trace`, { cache: "no-store" });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось загрузить trace summary.");
-      }
+      const payload = await parseAIRunTraceResponse(response, {
+        invalidShapeMessage: "Invalid AI run trace response.",
+        errorMessage: "Не удалось загрузить trace summary.",
+      });
 
       setTraces((current) => ({
         ...current,
-        [runId]: payload as AIRunTrace,
+        [runId]: payload,
       }));
     } catch (traceError) {
       setTraceErrors((current) => ({
@@ -203,18 +212,16 @@ export function useWorkReportActionPilotController({
           packet,
         }),
       });
-      const payload = (await response.json()) as
-        | WorkReportSignalPacketTelegramDeliveryResult
-        | { error?: { message?: string } };
+      const payload = await parseApiResponse(
+        response,
+        workReportSignalTelegramDeliveryResponseSchema,
+        {
+          invalidShapeMessage: "Invalid Telegram delivery response.",
+          errorMessage: "Не удалось доставить signal packet в Telegram.",
+        }
+      );
 
-      if (!response.ok) {
-        const errorPayload = payload as { error?: { message?: string } };
-        throw new Error(
-          errorPayload.error?.message ?? "Не удалось доставить signal packet в Telegram."
-        );
-      }
-
-      setTelegramResult(payload as WorkReportSignalPacketTelegramDeliveryResult);
+      setTelegramResult(payload);
       await loadDeliveryHistory(packet);
     } catch (deliveryError) {
       setError(
@@ -250,18 +257,12 @@ export function useWorkReportActionPilotController({
           packet,
         }),
       });
-      const payload = (await response.json()) as
-        | WorkReportSignalPacketEmailDeliveryResult
-        | { error?: { message?: string } };
+      const payload = await parseApiResponse(response, workReportSignalEmailDeliveryResponseSchema, {
+        invalidShapeMessage: "Invalid email delivery response.",
+        errorMessage: "Не удалось доставить signal packet по email.",
+      });
 
-      if (!response.ok) {
-        const errorPayload = payload as { error?: { message?: string } };
-        throw new Error(
-          errorPayload.error?.message ?? "Не удалось доставить signal packet по email."
-        );
-      }
-
-      setEmailResult(payload as WorkReportSignalPacketEmailDeliveryResult);
+      setEmailResult(payload);
       await loadDeliveryHistory(packet);
     } catch (deliveryError) {
       setError(
@@ -352,12 +353,10 @@ export function useWorkReportActionPilotController({
         }),
       });
 
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось собрать signal packet.");
-      }
-
-      const nextPacket = payload as WorkReportSignalPacket;
+      const nextPacket = await parseWorkReportSignalPacketResponse(response, {
+        invalidShapeMessage: "Invalid work report signal packet response.",
+        errorMessage: "Не удалось собрать signal packet.",
+      });
       setPacket(nextPacket);
       setSelectedTraceRunId(null);
       setTraces({});
@@ -385,12 +384,10 @@ export function useWorkReportActionPilotController({
       const response = await fetch(`/api/ai/runs/${runId}/proposals/${proposalId}/apply`, {
         method: "POST",
       });
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось применить proposal.");
-      }
-
-      const nextRun = payload as AIRunRecord;
+      const nextRun = await parseAIRunRecordResponse(response, {
+        invalidShapeMessage: "Invalid AI run apply response.",
+        errorMessage: "Не удалось применить proposal.",
+      });
       setPacket((current) =>
         current
           ? {

@@ -2,11 +2,10 @@ import { createMockAIAdapter } from "@/lib/ai/mock-adapter";
 import type {
   AIAdapter,
   AIApplyProposalInput,
-  AIContextRef,
   AIRunInput,
   AIRunRecord,
-  AIRunStatus,
 } from "@/lib/ai/types";
+import { toAIRunRecord } from "@/lib/client/ai-run-record";
 import { parseApiResponse } from "@/lib/client/parse-api-response";
 import { logger } from "@/lib/logger";
 import {
@@ -18,66 +17,6 @@ const API_ROOT = "/api/ai";
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 20 * 1000;
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
-
-function isAIRunStatus(value: string): value is AIRunStatus {
-  return (
-    value === "queued" ||
-    value === "running" ||
-    value === "needs_approval" ||
-    value === "done" ||
-    value === "failed"
-  );
-}
-
-function readContextRef(value: unknown): AIContextRef {
-  if (!value || typeof value !== "object") {
-    return {
-      type: "portfolio",
-      pathname: "/",
-      title: "Portfolio",
-      subtitle: "",
-    };
-  }
-
-  const candidate = value as Record<string, unknown>;
-  const type =
-    candidate.type === "project" || candidate.type === "portfolio" || candidate.type === "agent"
-      ? candidate.type
-      : "portfolio";
-
-  return {
-    type,
-    pathname: typeof candidate.pathname === "string" ? candidate.pathname : "/",
-    title: typeof candidate.title === "string" ? candidate.title : "Portfolio",
-    subtitle: typeof candidate.subtitle === "string" ? candidate.subtitle : "",
-    ...(typeof candidate.projectId === "string" ? { projectId: candidate.projectId } : {}),
-  };
-}
-
-function toAIRunRecord(value: {
-  id: string;
-  status: string;
-  prompt?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  errorMessage?: string | null;
-  [key: string]: unknown;
-}): AIRunRecord {
-  return {
-    id: value.id,
-    agentId: typeof value.agentId === "string" ? value.agentId : "",
-    title: typeof value.title === "string" ? value.title : "",
-    prompt: typeof value.prompt === "string" ? value.prompt : "",
-    status: isAIRunStatus(value.status) ? value.status : "failed",
-    createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date().toISOString(),
-    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date().toISOString(),
-    context: readContextRef(value.context),
-    ...(typeof value.sessionId === "string" ? { sessionId: value.sessionId } : {}),
-    ...(typeof value.quickActionId === "string" ? { quickActionId: value.quickActionId } : {}),
-    ...(value.result !== undefined ? { result: value.result as AIRunRecord["result"] } : {}),
-    ...(typeof value.errorMessage === "string" ? { errorMessage: value.errorMessage } : {}),
-  };
-}
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));

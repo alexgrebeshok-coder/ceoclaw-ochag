@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { workReportSignalPacketPortableSchema } from "@/lib/validators/work-report-signal-packet";
+
 export const apiErrorPayloadSchema = z.object({
   error: z
     .union([
@@ -28,14 +30,37 @@ export const aiChatResponseSchema = z.object({
   context: z.record(z.string(), z.unknown()).optional(),
 });
 
+export const aiContextRefSchema = z.object({
+  type: z.enum(["portfolio", "project", "tasks"]),
+  pathname: z.string(),
+  title: z.string(),
+  subtitle: z.string(),
+  projectId: z.string().optional(),
+});
+
 export const aiRunRecordSchema = z
   .object({
     id: z.string(),
-    status: z.string(),
+    agentId: z.string().optional(),
+    title: z.string().optional(),
     prompt: z.string().optional(),
+    status: z.string(),
     createdAt: z.string().optional(),
     updatedAt: z.string().optional(),
+    context: aiContextRefSchema.optional(),
+    sessionId: z.string().optional(),
+    quickActionId: z.string().optional(),
     errorMessage: z.string().nullable().optional(),
+    result: z
+      .object({
+        title: z.string().optional(),
+        summary: z.string().optional(),
+        highlights: z.array(z.string()).optional(),
+        nextSteps: z.array(z.string()).optional(),
+        proposal: z.object({}).passthrough().nullable().optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 
@@ -217,6 +242,39 @@ const analyticsPlanFactSchema = z
   })
   .passthrough();
 
+const analyticsOverviewProjectSchema = z
+  .object({
+    projectId: z.string(),
+    projectName: z.string(),
+    totalTasks: z.number(),
+    statusBreakdown: z.object({
+      todo: z.number(),
+      inProgress: z.number(),
+      blocked: z.number(),
+      done: z.number(),
+    }),
+    priorityBreakdown: z.object({
+      high: z.number(),
+      medium: z.number(),
+      low: z.number(),
+    }),
+    progress: z.number(),
+    overdueTasks: z.number(),
+    healthScore: z.number(),
+    status: z.string(),
+    planFact: z.object({
+      plannedProgress: z.number(),
+      actualProgress: z.number(),
+      progressVariance: z.number(),
+      budgetVariance: z.number(),
+      budgetVarianceRatio: z.number(),
+      cpi: z.number().nullable(),
+      spi: z.number().nullable(),
+      warningCount: z.number(),
+    }),
+  })
+  .passthrough();
+
 export const analyticsOverviewResponseSchema = z.object({
   summary: z
     .object({
@@ -234,15 +292,15 @@ export const analyticsOverviewResponseSchema = z.object({
       planFact: analyticsPlanFactSchema,
     })
     .passthrough(),
-  projects: z.array(z.record(z.string(), z.unknown())),
+  projects: z.array(analyticsOverviewProjectSchema),
 });
 
 export const analyticsRecommendationsResponseSchema = z.object({
   recommendations: z.array(
     z
       .object({
-        type: z.string(),
-        priority: z.string(),
+        type: z.enum(["budget", "timeline", "delivery", "governance"]),
+        priority: z.enum(["critical", "high", "medium", "low"]),
         projectId: z.string(),
         projectName: z.string(),
         title: z.string(),
@@ -277,9 +335,20 @@ export const teamPerformanceResponseSchema = z.object({
       .object({
         memberId: z.string(),
         memberName: z.string(),
+        memberInitials: z.string().nullable().optional(),
+        role: z.string().optional(),
         performanceScore: z.number(),
-        metrics: z.record(z.string(), z.unknown()),
-        time: z.record(z.string(), z.unknown()),
+        metrics: z.object({
+          totalTasks: z.number(),
+          completedTasks: z.number(),
+          inProgressTasks: z.number(),
+          overdueTasks: z.number(),
+          completionRate: z.number(),
+        }),
+        time: z.object({
+          totalHoursLogged: z.number(),
+          billableHours: z.number(),
+        }),
       })
       .passthrough()
   ),
@@ -327,7 +396,72 @@ export const boardsListResponseSchema = z.array(boardSchema);
 export const aiRunTraceSchema = z
   .object({
     runId: z.string(),
-    status: z.string(),
+    workflow: z.string(),
+    title: z.string(),
+    status: z.enum(["queued", "running", "needs_approval", "done", "failed"]),
+    agentId: z.string(),
+    quickActionId: z.string().nullable(),
+    origin: z.object({}).passthrough(),
+    model: z.object({
+      name: z.string(),
+      status: z.string(),
+    }),
+    source: z
+      .object({
+        workflowLabel: z.string(),
+        purposeLabel: z.string().nullable(),
+        entityLabel: z.string().optional(),
+        packetId: z.string().nullable().optional(),
+      })
+      .passthrough(),
+    context: z.object({
+      type: z.string(),
+      title: z.string(),
+      pathname: z.string().optional(),
+      projectId: z.string().optional(),
+      facts: z.object({
+        projects: z.number(),
+        tasks: z.number(),
+        risks: z.number(),
+        team: z.number(),
+        notifications: z.number(),
+      }),
+    }),
+    proposal: z.object({
+      type: z.string().nullable(),
+      state: z.string().nullable(),
+      title: z.string().nullable(),
+      summary: z.string().nullable(),
+      itemCount: z.number(),
+      previewItems: z.array(z.string()),
+      safety: z.object({}).passthrough().nullable(),
+    }),
+    apply: z.object({}).passthrough().nullable(),
+    collaboration: z
+      .object({
+        mode: z.literal("collaborative"),
+        leaderAgentId: z.string(),
+        supportAgentIds: z.array(z.string()),
+        reason: z.string(),
+        consensus: z.array(z.string()),
+        steps: z.array(z.object({}).passthrough()),
+      })
+      .passthrough()
+      .nullable(),
+    promptPreview: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    steps: z.array(
+      z
+        .object({
+          id: z.string(),
+          label: z.string(),
+          status: z.string(),
+          summary: z.string(),
+        })
+        .passthrough()
+    ),
+    failure: z.object({ message: z.string() }).nullable(),
   })
   .passthrough();
 
@@ -587,14 +721,71 @@ export const aiProviderRegistryEntrySchema = z.object({
   source: z.enum(["database", "default", "environment"]),
 });
 
+const aiUsagePeriodSchema = z.object({
+  costUsd: z.number(),
+  outputTokens: z.number(),
+  requestCount: z.number(),
+});
+
+const aiUserChatSettingsSchema = z.object({
+  features: z.object({
+    projectAssistant: z.boolean(),
+    taskSuggestions: z.boolean(),
+    riskAnalysis: z.boolean(),
+    budgetForecast: z.boolean(),
+  }),
+  selectedModel: z.string(),
+  selectedProvider: z.enum(["openrouter", "zai", "openai", "local"]),
+  updatedAt: z.string().nullable(),
+});
+
+const aiWorkspaceUsageSummarySchema = z.object({
+  last24Hours: aiUsagePeriodSchema,
+  last7Days: aiUsagePeriodSchema,
+  providerBreakdown: z.array(
+    z.object({
+      costUsd: z.number(),
+      provider: z.string(),
+      requestCount: z.number(),
+    })
+  ),
+});
+
 export const aiSettingsResponseSchema = z.object({
+  aiStatus: z.object({
+    gatewayAvailable: z.boolean(),
+    gatewayKind: z.enum(["local", "missing", "remote"]),
+    isProduction: z.boolean(),
+    mode: z.enum(["gateway", "mock", "provider", "unavailable"]),
+    providerAvailable: z.boolean(),
+    unavailableReason: z.string().nullable(),
+  }),
   providers: z.array(aiProviderRegistryEntrySchema).optional(),
-  settings: z.record(z.string(), z.unknown()).optional(),
-  usage: z.record(z.string(), z.unknown()).optional(),
+  settings: aiUserChatSettingsSchema,
+  usage: aiWorkspaceUsageSummarySchema,
 });
 
 export const aiChatGetResponseSchema = z.object({
-  conversation: z.record(z.string(), z.unknown()).nullable().optional(),
+  conversation: z
+    .object({
+      conversationId: z.string(),
+      projectId: z.string().nullable(),
+      title: z.string(),
+      updatedAt: z.string(),
+      messages: z.array(
+        z
+          .object({
+            id: z.string(),
+            role: z.enum(["assistant", "system", "user"]),
+            content: z.string(),
+            createdAt: z.string(),
+          })
+          .passthrough()
+      ),
+    })
+    .passthrough()
+    .nullable()
+    .optional(),
 });
 
 export const authRegisterErrorResponseSchema = apiErrorPayloadSchema;
@@ -629,6 +820,42 @@ export const demoChatResponseSchema = z
   })
   .passthrough();
 
+const budgetAlertPayloadSchema = z.object({
+  workspaceId: z.string(),
+  severity: z.enum(["warning", "breach"]),
+  threshold: z.number(),
+  totalUsdToday: z.number(),
+  dailyLimitUsd: z.number(),
+  utilization: z.number(),
+  triggeredBy: z.object({
+    provider: z.string(),
+    model: z.string(),
+    costUsd: z.number(),
+    agentId: z.string().optional(),
+    runId: z.string().optional(),
+  }),
+  at: z.string(),
+});
+
+const budgetWebhookDeliverySchema = z.object({
+  url: z.string(),
+  format: z.enum(["slack", "telegram", "teams"]),
+  status: z.number(),
+  ok: z.boolean(),
+  attempts: z.number(),
+  error: z.string().optional(),
+});
+
+const budgetMirrorDeliverySchema = z.object({
+  target: z.enum(["sentry", "datadog"]),
+  ok: z.boolean(),
+  status: z.number(),
+  attempts: z.number(),
+  error: z.string().optional(),
+  workspaceId: z.string(),
+  severity: z.enum(["warning", "breach"]),
+});
+
 export const opsSnapshotSchema = z
   .object({
     generatedAt: z.string(),
@@ -652,10 +879,13 @@ export const opsSnapshotSchema = z
     circuitBreakers: z.array(
       z
         .object({
-          provider: z.string(),
+          name: z.string(),
           state: z.enum(["closed", "open", "half-open"]),
-          failures: z.number().optional(),
-          cooldownUntil: z.string().nullable().optional(),
+          failures: z.number(),
+          lastFailureTime: z.number(),
+          totalFailures: z.number(),
+          totalSuccesses: z.number(),
+          totalRejections: z.number(),
         })
         .passthrough()
     ),
@@ -668,11 +898,11 @@ export const opsSnapshotSchema = z
         remainingUsd: z.number(),
         recordCount: z.number(),
         breachedAt: z.string().nullable(),
-        recentAlerts: z.array(z.record(z.string(), z.unknown())).optional(),
+        recentAlerts: z.array(budgetAlertPayloadSchema).optional(),
         webhook: z
           .object({
             configured: z.boolean(),
-            recentDeliveries: z.array(z.record(z.string(), z.unknown())),
+            recentDeliveries: z.array(budgetWebhookDeliverySchema),
           })
           .passthrough()
           .optional(),
@@ -682,7 +912,7 @@ export const opsSnapshotSchema = z
               sentry: z.boolean(),
               datadog: z.boolean(),
             }),
-            recentDeliveries: z.array(z.record(z.string(), z.unknown())),
+            recentDeliveries: z.array(budgetMirrorDeliverySchema),
           })
           .passthrough()
           .optional(),
@@ -731,6 +961,99 @@ export const onboardingTaskResponseSchema = z
     title: z.string(),
   })
   .passthrough();
+
+export const meetingToActionPacketResponseSchema = z.object({
+  packetId: z.string(),
+  createdAt: z.string(),
+  projectId: z.string(),
+  projectName: z.string(),
+  title: z.string(),
+  participants: z.array(z.string()),
+  noteStats: z.object({
+    characters: z.number(),
+    lines: z.number(),
+  }),
+  runs: z.array(
+    z.object({
+      purpose: z.enum(["tasks", "risks", "status"]),
+      label: z.string(),
+      pollPath: z.string(),
+      run: aiRunRecordSchema,
+    })
+  ),
+});
+
+export const workReportSignalPacketResponseSchema = workReportSignalPacketPortableSchema.extend({
+  runs: z.array(
+    z.object({
+      purpose: z.enum(["tasks", "risks", "status"]),
+      label: z.string(),
+      pollPath: z.string(),
+      run: aiRunRecordSchema,
+    })
+  ),
+});
+
+export const briefDeliveryLedgerRecordSchema = z.object({
+  id: z.string(),
+  channel: z.enum(["telegram", "email"]),
+  provider: z.string(),
+  mode: z.enum(["manual", "scheduled"]),
+  scope: z.enum(["governance", "portfolio", "project", "work_report"]),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  locale: z.string(),
+  target: z.string().nullable(),
+  headline: z.string(),
+  idempotencyKey: z.string(),
+  scheduledPolicyId: z.string().nullable(),
+  status: z.enum(["pending", "preview", "delivered", "failed"]),
+  retryPosture: z.enum(["preview_only", "sealed", "retryable"]),
+  attemptCount: z.number(),
+  dryRun: z.boolean(),
+  providerMessageId: z.string().nullable(),
+  contentHash: z.string(),
+  lastError: z.string().nullable(),
+  firstAttemptAt: z.string().nullable(),
+  lastAttemptAt: z.string().nullable(),
+  deliveredAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const workReportSignalDeliveryHistoryResponseSchema = z.object({
+  history: z.array(briefDeliveryLedgerRecordSchema),
+});
+
+export const workReportSignalTelegramDeliveryResponseSchema = z.object({
+  reportId: z.string(),
+  packetId: z.string(),
+  locale: z.enum(["ru", "en"]),
+  headline: z.string(),
+  delivered: z.boolean(),
+  dryRun: z.boolean(),
+  chatId: z.string().nullable(),
+  messageText: z.string(),
+  messageId: z.number().optional(),
+  replayed: z.boolean().optional(),
+  ledger: briefDeliveryLedgerRecordSchema.nullable().optional(),
+});
+
+export const workReportSignalEmailDeliveryResponseSchema = z.object({
+  reportId: z.string(),
+  packetId: z.string(),
+  locale: z.enum(["ru", "en"]),
+  headline: z.string(),
+  delivered: z.boolean(),
+  dryRun: z.boolean(),
+  recipient: z.string().nullable(),
+  subject: z.string(),
+  previewText: z.string(),
+  bodyText: z.string(),
+  messageId: z.string().optional(),
+  replayed: z.boolean().optional(),
+  ledger: briefDeliveryLedgerRecordSchema.nullable().optional(),
+});
 
 export type ParsedAIChatResponse = z.infer<typeof aiChatResponseSchema>;
 export type ParsedAIRunRecord = z.infer<typeof aiRunRecordSchema>;
