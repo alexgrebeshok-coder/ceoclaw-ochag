@@ -21,6 +21,10 @@ import {
 import { isPublicAppPath } from "@/lib/public-paths";
 import type { Locale, MessageKey } from "@/lib/translations";
 import { AppPreferences, defaultAppPreferences, isLocale } from "@/lib/preferences";
+import {
+  shouldApplyRemotePreferences,
+  shouldCommitPersistedPreferences,
+} from "@/lib/preferences/sync-guard";
 
 export const PREFERENCES_STORAGE_KEY = "ceoclaw-settings";
 
@@ -127,6 +131,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const migrationRef = useRef<AppPreferences | null>(null);
   const skipPersistRef = useRef(true);
+  const localVersionRef = useRef(0);
+
+  const bumpLocalVersion = () => {
+    localVersionRef.current += 1;
+    return localVersionRef.current;
+  };
 
   useEffect(() => {
     const nextAccessProfile = readClientAccessProfile();
@@ -172,6 +182,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     ).id;
 
     async function loadSettings() {
+      const versionAtLoadStart = localVersionRef.current;
       skipPersistRef.current = true;
       try {
         const response = await fetch("/api/settings", { signal: controller.signal });
@@ -192,20 +203,28 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
           throw error;
         }
 
+        if (
+          !isActive ||
+          !shouldApplyRemotePreferences(localVersionRef.current, versionAtLoadStart)
+        ) {
+          return;
+        }
+
         const normalized = normalizePreferences(
           payload?.preferences,
           availableWorkspaces,
           fallbackWorkspaceId
         );
-        if (!isActive) return;
 
         setPreferences(normalized);
+        skipPersistRef.current = true;
 
         if (!payload?.persisted && migrationRef.current) {
           await fetch("/api/settings", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(migrationRef.current),
+            signal: controller.signal,
           });
           localStorage.removeItem(PREFERENCES_STORAGE_KEY);
           migrationRef.current = null;
@@ -215,7 +234,10 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
           console.error("[PreferencesProvider] Failed to load settings", error);
         }
       } finally {
-        if (isActive) {
+        if (
+          isActive &&
+          shouldApplyRemotePreferences(localVersionRef.current, versionAtLoadStart)
+        ) {
           setIsReady(true);
         }
       }
@@ -251,15 +273,25 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     }
 
     const controller = new AbortController();
+    const persistVersion = localVersionRef.current;
 
     async function persistSettings() {
       try {
-        await fetch("/api/settings", {
+        const response = await fetch("/api/settings", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(preferences),
-            signal: controller.signal,
+          signal: controller.signal,
         });
+        if (
+          !response.ok ||
+          !shouldCommitPersistedPreferences(persistVersion, localVersionRef.current)
+        ) {
+          if (!response.ok) {
+            console.error("[PreferencesProvider] Failed to persist settings", response.status);
+          }
+          return;
+        }
       } catch (error) {
         if (!isExpectedSettingsLoadError(error)) {
           console.error("[PreferencesProvider] Failed to persist settings", error);
@@ -287,21 +319,27 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       activeWorkspace,
       setWorkspaceId: (workspaceId) => {
         if (!availableWorkspaces.some((item) => item.id === workspaceId)) return;
+        bumpLocalVersion();
         setPreferences((current) => ({ ...current, workspaceId }));
       },
       setCompactMode: (compactMode) => {
+        bumpLocalVersion();
         setPreferences((current) => ({ ...current, compactMode }));
       },
       setDesktopNotifications: (desktopNotifications) => {
+        bumpLocalVersion();
         setPreferences((current) => ({ ...current, desktopNotifications }));
       },
       setSoundEffects: (soundEffects) => {
+        bumpLocalVersion();
         setPreferences((current) => ({ ...current, soundEffects }));
       },
       setEmailDigest: (emailDigest) => {
+        bumpLocalVersion();
         setPreferences((current) => ({ ...current, emailDigest }));
       },
       setAiResponseLocale: (aiResponseLocale) => {
+        bumpLocalVersion();
         setPreferences((current) => ({ ...current, aiResponseLocale }));
       },
     };
