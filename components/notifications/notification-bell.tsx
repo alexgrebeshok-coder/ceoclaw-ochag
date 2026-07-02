@@ -47,7 +47,7 @@ export const NotificationBell = React.memo(function NotificationBell() {
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -55,8 +55,18 @@ export const NotificationBell = React.memo(function NotificationBell() {
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const markAsRead = useCallback(async (notificationId: string) => {
@@ -108,6 +118,8 @@ export const NotificationBell = React.memo(function NotificationBell() {
         onClick={() => setIsOpen(!isOpen)}
         className="relative transition-all duration-200 hover:scale-110"
         aria-label={`Уведомления (${unreadCount} непрочитанных)`}
+        aria-expanded={isOpen}
+        aria-haspopup="true"
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (

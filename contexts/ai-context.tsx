@@ -228,7 +228,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
     } else {
       if (isTauriDesktop()) {
         setPreferredModeState("local");
-        window.localStorage.setItem(MODE_STORAGE_KEY, "local");
+        try {
+          window.localStorage.setItem(MODE_STORAGE_KEY, "local");
+        } catch {
+          // ignore storage failures (private mode, quota exceeded)
+        }
       } else {
         const envMode = process.env.NEXT_PUBLIC_SEOCLAW_AI_MODE;
         const gatewayUrl = process.env.NEXT_PUBLIC_OPENCLAW_GATEWAY_URL;

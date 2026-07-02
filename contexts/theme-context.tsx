@@ -39,7 +39,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       const savedTheme = localStorage.getItem(STORAGE_KEY) as Theme | null;
       if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") {
+        const resolved =
+          savedTheme === "system" ? getSystemTheme() : savedTheme;
         setTheme(savedTheme);
+        setResolvedTheme(resolved);
+        applyThemeClass(resolved);
         return;
       }
     } catch {

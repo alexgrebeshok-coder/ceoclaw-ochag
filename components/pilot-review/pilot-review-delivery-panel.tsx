@@ -82,6 +82,17 @@ export function PilotReviewDeliveryPanel({
   }
 
   async function createPolicy() {
+    const hour = parseInt(String(deliveryHour), 10);
+    const weekday = parseInt(String(deliveryWeekday), 10);
+    if (!Number.isFinite(hour) || hour < 0 || hour > 23) {
+      setError("Час доставки должен быть от 0 до 23.");
+      return;
+    }
+    if (!Number.isFinite(weekday) || weekday < 0 || weekday > 6) {
+      setError("День недели должен быть от 0 (вс) до 6 (сб).");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -91,8 +102,8 @@ export function PilotReviewDeliveryPanel({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          deliveryHour: Number(deliveryHour),
-          deliveryWeekday: Number(deliveryWeekday),
+          deliveryHour: hour,
+          deliveryWeekday: weekday,
           recipient: recipient.trim() || null,
           timezone: timezone.trim(),
         }),
