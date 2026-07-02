@@ -199,7 +199,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               ? 50
               : 0,
         priority: priority ?? "medium",
-        order: order ?? (maxOrder._max.order ?? -1) + 1,
+        order: order ?? (maxOrder._max?.order ?? -1) + 1,
         updatedAt: new Date(),
       },
       include: {

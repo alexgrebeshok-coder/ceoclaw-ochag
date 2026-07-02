@@ -2,6 +2,7 @@
  * Admin API - Seed initial data for CEOClaw
  */
 
+import { TaskStatus } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { authorizeAdminRoute } from "../_utils";
@@ -181,7 +182,7 @@ export async function GET(request: NextRequest) {
           id: task.id,
           title: task.title,
           description: '',
-          status: task.status,
+          status: task.status as TaskStatus,
           priority: task.priority,
           dueDate: task.dueDate,
           projectId: task.projectId,

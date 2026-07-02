@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { coerceTaskStatus } from "@/lib/prisma/enum-coercion";
 import type { AIToolResult } from "@/lib/ai/tools";
 import { generateToolEntityId, resolveActiveProjectId } from "@/lib/ai/tool-services/shared";
 
@@ -36,7 +37,7 @@ export const projectToolService = {
         id,
         title,
         description: (args.description as string) ?? null,
-        status: (args.status as string) ?? "todo",
+        status: coerceTaskStatus(args.status),
         priority: (args.priority as string) ?? "medium",
         dueDate,
         projectId,

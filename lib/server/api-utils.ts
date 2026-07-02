@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, TaskStatus } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -20,11 +20,13 @@ const projectStatusMap: Record<string, string> = {
   at_risk: "at_risk",
 };
 
-const taskStatusMap: Record<string, string> = {
+const taskStatusMap: Record<string, TaskStatus> = {
   todo: "todo",
   blocked: "blocked",
   done: "done",
   cancelled: "cancelled",
+  review: "review",
+  completed: "done",
   "in-progress": "in_progress",
   in_progress: "in_progress",
 };
@@ -169,9 +171,18 @@ export function normalizeProjectStatus(value: unknown): string | undefined {
   return projectStatusMap[value.trim()];
 }
 
-export function normalizeTaskStatus(value: unknown): string | undefined {
+export function normalizeTaskStatus(value: unknown): TaskStatus | undefined {
   if (typeof value !== "string") return undefined;
-  return taskStatusMap[value.trim()];
+  const mapped = taskStatusMap[value.trim()];
+  if (mapped) return mapped;
+
+  const normalized = value.trim().replace(/-/g, "_");
+  if (normalized === "completed") return TaskStatus.done;
+  if ((Object.values(TaskStatus) as string[]).includes(normalized)) {
+    return normalized as TaskStatus;
+  }
+
+  return undefined;
 }
 
 export function normalizeMilestoneStatus(value: unknown): string | undefined {

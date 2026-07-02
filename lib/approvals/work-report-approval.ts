@@ -160,7 +160,7 @@ function buildWorkReportApprovalDescription(report: WorkReportView) {
   return description ?? `Блокеры: ${blockers}`;
 }
 
-function toApprovalCreateInput(data: WorkReportApprovalWriteInput): Prisma.ApprovalCreateInput {
+function toApprovalCreateInput(data: WorkReportApprovalWriteInput): Prisma.ApprovalUncheckedCreateInput {
   return {
     id: data.id,
     type: data.type,
@@ -201,8 +201,8 @@ function toApprovalUpdateInput(
 
 function toApprovalUpdateManyInput(
   data: Partial<WorkReportApprovalWriteInput>
-): Prisma.ApprovalUpdateManyMutationInput {
-  const update: Prisma.ApprovalUpdateManyMutationInput = {};
+): Prisma.ApprovalUncheckedUpdateManyInput {
+  const update: Prisma.ApprovalUncheckedUpdateManyInput = {};
 
   if (data.comment !== undefined) update.comment = data.comment;
   if (data.status !== undefined) update.status = data.status;
