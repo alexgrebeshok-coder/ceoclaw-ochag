@@ -36,6 +36,8 @@ export function DraggableFAB({
   const containerRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const touchStartPos = useRef({ x: 0, y: 0 });
+  const positionRef = useRef(position);
+  positionRef.current = position;
 
   // Load saved position
   useEffect(() => {
@@ -78,7 +80,7 @@ export function DraggableFAB({
     e.preventDefault();
     longPressTimer.current = setTimeout(() => {
       setIsDragging(true);
-      setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
+      setDragStart({ x: e.clientX - positionRef.current.x, y: e.clientY - positionRef.current.y });
     }, 150); // 150ms hold to start drag
   };
 
@@ -91,7 +93,7 @@ export function DraggableFAB({
     
     longPressTimer.current = setTimeout(() => {
       setIsDragging(true);
-      setDragStart({ x: touch.clientX - position.x, y: touch.clientY - position.y });
+      setDragStart({ x: touch.clientX - positionRef.current.x, y: touch.clientY - positionRef.current.y });
       // Haptic feedback on mobile
       if (navigator.vibrate) {
         navigator.vibrate(50);
@@ -107,7 +109,8 @@ export function DraggableFAB({
       const newX = e.clientX - dragStart.x;
       const newY = e.clientY - dragStart.y;
       const constrained = constrainPosition(newX, newY);
-      
+
+      positionRef.current = constrained;
       setPosition(constrained);
       setHasMoved(true);
     };
@@ -117,7 +120,7 @@ export function DraggableFAB({
       if (longPressTimer.current) {
         clearTimeout(longPressTimer.current);
       }
-      savePosition(position);
+      savePosition(positionRef.current);
     };
 
     window.addEventListener("mousemove", handleMouseMove);
@@ -127,7 +130,7 @@ export function DraggableFAB({
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isDragging, dragStart, constrainPosition, savePosition, position]);
+  }, [isDragging, dragStart, constrainPosition, savePosition]);
 
   // Move (mobile)
   useEffect(() => {
@@ -139,7 +142,8 @@ export function DraggableFAB({
       const newX = touch.clientX - dragStart.x;
       const newY = touch.clientY - dragStart.y;
       const constrained = constrainPosition(newX, newY);
-      
+
+      positionRef.current = constrained;
       setPosition(constrained);
       setHasMoved(true);
     };
@@ -149,7 +153,7 @@ export function DraggableFAB({
       if (longPressTimer.current) {
         clearTimeout(longPressTimer.current);
       }
-      savePosition(position);
+      savePosition(positionRef.current);
     };
 
     window.addEventListener("touchmove", handleTouchMove, { passive: false });
@@ -159,7 +163,7 @@ export function DraggableFAB({
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [isDragging, dragStart, constrainPosition, savePosition, position]);
+  }, [isDragging, dragStart, constrainPosition, savePosition]);
 
   // Cancel long-press on mouse leave
   const handleMouseLeave = () => {
