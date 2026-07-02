@@ -11,6 +11,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,8 +34,17 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params;
-    const milestone = await prisma.milestone.findUnique({
-      where: { id },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Milestone not found");
+    }
+    // Tenant-scoping (аудит C2): Milestone — вложенный ресурс (без прямого
+    // workspaceId), поэтому ограничиваем по воркспейсу родительского project
+    // (план 1.1, шаг 3: валидация принадлежности родителя). permission VIEW_TASKS
+    // проверяет право «смотреть задачи», но НЕ принадлежность чужому воркспейсу —
+    // без этого фильтра чужой UUID открывает milestone любой организации (IDOR).
+    const milestone = await prisma.milestone.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       select: {
         id: true,
         title: true,
