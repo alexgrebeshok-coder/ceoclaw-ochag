@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { pilotReviewDeliveryStateSchema } from "@/lib/validators/client-api-responses";
 import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
 import type {
   PilotReviewDeliveryPolicyExecutionSummary,
@@ -59,16 +61,12 @@ export function PilotReviewDeliveryPanel({
       const response = await fetch("/api/pilot-review/policies", {
         cache: "no-store",
       });
-      const payload = (await response.json()) as
-        | (DeliveryStatePayload & DeliveryStateErrorPayload)
-        | DeliveryStateErrorPayload;
+      const payload = await parseApiResponse(response, pilotReviewDeliveryStateSchema, {
+        errorMessage: "Failed to load governance delivery state.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to load governance delivery state.");
-      }
-
-      setPolicies((payload as DeliveryStatePayload).policies ?? []);
-      setHistory((payload as DeliveryStatePayload).history ?? []);
+      setPolicies((payload.policies ?? []) as unknown as PilotReviewDeliveryPolicyRecord[]);
+      setHistory((payload.history ?? []) as unknown as BriefDeliveryLedgerRecord[]);
       setError(null);
     } catch (loadingError) {
       setError(
@@ -82,6 +80,17 @@ export function PilotReviewDeliveryPanel({
   }
 
   async function createPolicy() {
+    const hour = parseInt(String(deliveryHour), 10);
+    const weekday = parseInt(String(deliveryWeekday), 10);
+    if (!Number.isFinite(hour) || hour < 0 || hour > 23) {
+      setError("Час доставки должен быть от 0 до 23.");
+      return;
+    }
+    if (!Number.isFinite(weekday) || weekday < 0 || weekday > 6) {
+      setError("День недели должен быть от 0 (вс) до 6 (сб).");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -91,8 +100,8 @@ export function PilotReviewDeliveryPanel({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          deliveryHour: Number(deliveryHour),
-          deliveryWeekday: Number(deliveryWeekday),
+          deliveryHour: hour,
+          deliveryWeekday: weekday,
           recipient: recipient.trim() || null,
           timezone: timezone.trim(),
         }),

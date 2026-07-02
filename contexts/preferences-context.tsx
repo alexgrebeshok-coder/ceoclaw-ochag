@@ -11,7 +11,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 
-import { readClientAccessProfile, type AccessProfile } from "@/lib/auth/access-profile";
+import { buildAccessProfile, readClientAccessProfile, type AccessProfile } from "@/lib/auth/access-profile";
 import { isDemoWorkspacePath } from "@/lib/demo/workspace-paths";
 import {
   getAvailableWorkspacesForRole,
@@ -117,7 +117,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const isPublicPage = isPublicAppPath(pathname);
   const isDemoWorkspace = isDemoWorkspacePath(pathname);
   const isSessionlessPage = isPublicPage || isDemoWorkspace;
-  const initialAccessProfile = readClientAccessProfile();
+  const initialAccessProfile = buildAccessProfile();
   const initialWorkspaceId = resolveAccessibleWorkspace(
     initialAccessProfile.role,
     initialAccessProfile.workspaceId

@@ -195,7 +195,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
           _max: { order: true },
         });
 
-        orderUpdate = { order: (maxOrder._max.order ?? -1) + 1 };
+        orderUpdate = { order: (maxOrder._max?.order ?? -1) + 1 };
       }
 
       if (nextStatus === "done") {

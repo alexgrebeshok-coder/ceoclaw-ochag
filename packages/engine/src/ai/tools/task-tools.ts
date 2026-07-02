@@ -5,8 +5,25 @@
 
 import { randomUUID } from "crypto";
 import { prisma } from '../../prisma';
-import type { Prisma } from "@prisma/client";
+import type { Prisma, TaskStatus } from "@prisma/client";
+import { TaskStatus as TaskStatusEnum } from "@prisma/client";
 import type { AITool, ToolResult } from "./types";
+
+function normalizeTaskStatus(value: unknown): TaskStatus | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  if (value === "completed") {
+    return TaskStatusEnum.done;
+  }
+
+  if ((Object.values(TaskStatusEnum) as string[]).includes(value)) {
+    return value as TaskStatus;
+  }
+
+  return undefined;
+}
 
 /**
  * Create a new task in a project
@@ -141,7 +158,10 @@ export const listTasksTool: AITool = {
 
       const whereClause: Prisma.TaskWhereInput = { projectId };
       if (params.status) {
-        whereClause.status = params.status as string;
+        const status = normalizeTaskStatus(params.status);
+        if (status) {
+          whereClause.status = status;
+        }
       }
       if (params.priority) {
         whereClause.priority = params.priority as string;
@@ -212,7 +232,10 @@ export const updateTaskStatusTool: AITool = {
   async execute(params: Record<string, unknown>): Promise<ToolResult> {
     try {
       const taskId = params.taskId as string;
-      const status = params.status as string;
+      const status = normalizeTaskStatus(params.status);
+      if (!status) {
+        return { success: false, error: `Invalid task status: ${String(params.status)}` };
+      }
 
       const existingTask = await prisma.task.findUnique({
         where: { id: taskId },
@@ -226,7 +249,7 @@ export const updateTaskStatusTool: AITool = {
         status,
       };
 
-      if (status === "done") {
+      if (status === TaskStatusEnum.done) {
         updateData.completedAt = new Date();
       }
 

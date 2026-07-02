@@ -3,6 +3,7 @@
  * Run: npm run admin:seed
  */
 
+import { TaskStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
 
 async function main() {
@@ -175,7 +176,7 @@ async function main() {
           id: task.id,
           title: task.title,
           description: '',
-          status: task.status,
+          status: task.status as TaskStatus,
           priority: task.priority,
           dueDate: task.dueDate,
           projectId: task.projectId,

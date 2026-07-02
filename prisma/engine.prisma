@@ -2,9 +2,8 @@
 // ENGINE SCHEMA — @ceoclaw/engine-db
 // ~25 models: platform infrastructure, auth, AI, memory, agents
 //
-// IMPORTANT: This file is consumed by tools/prisma-merge/index.ts
-// to generate the combined schema for `prisma migrate`.
-// Do NOT run `prisma generate` on this file directly.
+// FRAGMENT ONLY — canonical migrations use prisma/schema.prisma
+// Active merge input: schema.prisma (see tools/prisma-merge/index.ts SCHEMA_FILES).
 // ============================================================
 
 generator engineClient {

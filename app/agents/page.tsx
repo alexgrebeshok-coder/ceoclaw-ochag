@@ -91,7 +91,7 @@ export default async function AgentsPage({
 
   const totals = {
     count: agents.length,
-    active: agents.filter((a) => a.status === "active").length,
+    active: agents.filter((a) => a.status === "running" || a.status === "idle").length,
     failing: agents.filter(
       (a) => (a.runtimeState?.consecutiveFailures ?? 0) > 0
     ).length,

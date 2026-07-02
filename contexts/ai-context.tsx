@@ -186,6 +186,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const lastWorkbenchPathRef = useRef("/");
   const abortControllerRef = useRef<AbortController | null>(null);
   const warmupLocalGatewayRef = useRef(false);
+  const startRunRef = useRef<
+    (prompt: string, quickAction?: AIQuickActionDefinition) => Promise<void>
+  >(async () => {});
 
   const isDesktop = isTauriDesktop();
   const isChatPage = pathname === "/chat";
@@ -229,7 +232,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
     } else {
       if (isTauriDesktop()) {
         setPreferredModeState("local");
-        window.localStorage.setItem(MODE_STORAGE_KEY, "local");
+        try {
+          window.localStorage.setItem(MODE_STORAGE_KEY, "local");
+        } catch {
+          // ignore storage failures (private mode, quota exceeded)
+        }
       } else {
         const envMode = process.env.NEXT_PUBLIC_SEOCLAW_AI_MODE;
         const gatewayUrl = process.env.NEXT_PUBLIC_OPENCLAW_GATEWAY_URL;
@@ -368,11 +375,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const pollTimeouts = pollTimeoutsRef.current;
     return () => {
-      for (const timeoutId of pollTimeoutsRef.current.values()) {
+      for (const timeoutId of pollTimeouts.values()) {
         window.clearTimeout(timeoutId);
       }
-      pollTimeoutsRef.current.clear();
+      pollTimeouts.clear();
     };
   }, []);
 
@@ -634,6 +642,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
     ]
   );
 
+  startRunRef.current = startRun;
+
   const stopGeneration = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -652,9 +662,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
       }
 
       toast.info("Повторная генерация...");
-      await startRun(run.prompt);
+      await startRunRef.current(run.prompt);
     },
-    [runs, startRun]
+    [runs]
   );
 
   return (

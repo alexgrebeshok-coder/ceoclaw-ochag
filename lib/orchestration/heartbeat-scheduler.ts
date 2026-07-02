@@ -1,4 +1,5 @@
 import type { AgentWakeupRequest, HeartbeatRun } from "@prisma/client";
+import { AgentStatus } from "@prisma/client";
 
 import {
   buildWakeupIdempotencyKey,
@@ -21,7 +22,7 @@ type WakeupStatus = "queued" | "processing" | "processed" | "failed" | "skipped"
 type QueuedWakeup = AgentWakeupRequest & {
   agent: {
     workspaceId: string;
-    status: string;
+    status: AgentStatus;
     runtimeState?: {
       circuitState: string;
       circuitOpenUntil: Date | null;
@@ -114,11 +115,11 @@ export interface HeartbeatSchedulerPrisma {
   agent: {
     update(args: {
       where: { id: string };
-      data: { status: string };
+      data: { status: AgentStatus };
     }): Promise<unknown>;
     findMany(args: {
       where: {
-        status: { in: string[] };
+        status: { in: AgentStatus[] };
         runtimeConfig: { not: string };
       };
       select: {
@@ -413,7 +414,7 @@ export async function enqueueScheduledHeartbeatWakeups(
 
   const scheduledAgents = await prisma.agent.findMany({
     where: {
-      status: { in: ["idle"] },
+      status: { in: [AgentStatus.idle] },
       runtimeConfig: { not: "{}" },
     },
     select: {

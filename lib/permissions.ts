@@ -19,6 +19,7 @@
  */
 
 import { prisma } from './prisma';
+import { coerceRoleSlug } from './prisma/enum-coercion';
 
 export type ActorType = 'user' | 'agent';
 export type ResourceAction = 'read' | 'write' | 'delete' | '*';
@@ -359,8 +360,11 @@ export class PermissionManager {
    * Get all available permissions for a role
    */
   static async getRolePermissions(roleSlug: string) {
+    const slug = coerceRoleSlug(roleSlug);
+    if (!slug) return [];
+
     const role = await prisma.role.findUnique({
-      where: { slug: roleSlug },
+      where: { slug },
     });
 
     if (!role) return [];

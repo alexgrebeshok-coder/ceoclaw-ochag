@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
 
   // Compute summary metrics
   const totalTasks = recentTasks.length;
-  const completedTasks = recentTasks.filter((t) => t.status === "done" || t.status === "completed").length;
+  const completedTasks = recentTasks.filter((t) => t.status === "done").length;
   const criticalRisks = openRisks.filter((r) => r.severity >= 4).length;
   const avgProgress = projects.length > 0
     ? Math.round(projects.reduce((sum, p) => sum + p.progress, 0) / projects.length)

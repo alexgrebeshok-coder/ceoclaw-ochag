@@ -38,15 +38,25 @@ export function ReportBuilderForm({
     setMessage(null);
 
     const formData = new FormData(event.currentTarget);
+    const personnelRaw = formData.get("personnelCount");
+    let personnelCount: number | undefined;
+    if (personnelRaw) {
+      const parsed = parseInt(String(personnelRaw), 10);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setError("Количество персонала должно быть неотрицательным числом.");
+        setIsSubmitting(false);
+        return;
+      }
+      personnelCount = parsed;
+    }
+
     const payload = {
       projectId: String(formData.get("projectId") ?? ""),
       authorId: String(formData.get("authorId") ?? ""),
       section: String(formData.get("section") ?? ""),
       reportDate: String(formData.get("reportDate") ?? ""),
       workDescription: String(formData.get("workDescription") ?? ""),
-      personnelCount: formData.get("personnelCount")
-        ? Number(formData.get("personnelCount"))
-        : undefined,
+      personnelCount,
       issues: String(formData.get("issues") ?? ""),
       nextDayPlan: String(formData.get("nextDayPlan") ?? ""),
     };

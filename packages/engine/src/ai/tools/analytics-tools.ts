@@ -4,6 +4,7 @@
  */
 
 import { prisma } from '../../prisma';
+import { TaskStatus } from "@prisma/client";
 import type { AITool, ToolResult } from "./types";
 
 /**
@@ -24,7 +25,7 @@ export const getDashboardAnalyticsTool: AITool = {
       prisma.task.count({
         where: {
           dueDate: { lt: new Date() },
-          status: { notIn: ["done", "completed"] },
+          status: { notIn: [TaskStatus.done] },
         },
       }),
     ]);

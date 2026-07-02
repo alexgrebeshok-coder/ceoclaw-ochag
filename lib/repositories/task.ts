@@ -5,8 +5,24 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { coerceTaskStatus, TaskStatus } from '@/lib/prisma/enum-coercion';
 import { BaseRepository } from './base';
-import type { Task } from '@prisma/client';
+import type { Prisma, Task } from '@prisma/client';
+
+function optionalTaskStatusFilter(value: unknown): TaskStatus | undefined {
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+
+  const normalized = value.replace(/-/g, '_');
+  const candidate = normalized === 'completed' ? 'done' : normalized;
+
+  if ((Object.values(TaskStatus) as string[]).includes(candidate)) {
+    return coerceTaskStatus(value);
+  }
+
+  return undefined;
+}
 
 export interface CreateTaskDTO {
   title: string;
@@ -38,7 +54,7 @@ export class TaskRepository extends BaseRepository<Task, CreateTaskDTO, UpdateTa
   async findAll(filters?: TaskFilters): Promise<Task[]> {
     return prisma.task.findMany({
       where: {
-        status: filters?.status,
+        status: optionalTaskStatusFilter(filters?.status),
         priority: filters?.priority,
         projectId: filters?.projectId,
         assigneeId: filters?.assigneeId,
@@ -70,7 +86,7 @@ export class TaskRepository extends BaseRepository<Task, CreateTaskDTO, UpdateTa
         id: crypto.randomUUID(),
         title: data.title,
         description: data.description,
-        status: data.status || 'todo',
+        status: coerceTaskStatus(data.status),
         priority: data.priority || 'medium',
         projectId: data.projectId,
         assigneeId: data.assigneeId,
@@ -81,12 +97,19 @@ export class TaskRepository extends BaseRepository<Task, CreateTaskDTO, UpdateTa
   }
 
   async update(id: string, data: UpdateTaskDTO): Promise<Task> {
+    const updateData: Prisma.TaskUncheckedUpdateInput = {
+      updatedAt: new Date(),
+    };
+
+    if (data.title !== undefined) updateData.title = data.title;
+    if (data.description !== undefined) updateData.description = data.description;
+    if (data.status !== undefined) updateData.status = coerceTaskStatus(data.status);
+    if (data.priority !== undefined) updateData.priority = data.priority;
+    if (data.assigneeId !== undefined) updateData.assigneeId = data.assigneeId;
+
     return prisma.task.update({
       where: { id },
-      data: {
-        ...data,
-        updatedAt: new Date(),
-      },
+      data: updateData,
     });
   }
 
@@ -97,7 +120,7 @@ export class TaskRepository extends BaseRepository<Task, CreateTaskDTO, UpdateTa
   async count(filters?: TaskFilters): Promise<number> {
     return prisma.task.count({
       where: {
-        status: filters?.status,
+        status: optionalTaskStatusFilter(filters?.status),
         priority: filters?.priority,
         projectId: filters?.projectId,
       },

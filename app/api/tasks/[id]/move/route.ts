@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
+import { TaskStatus } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
 import {
   badRequest,
@@ -109,10 +111,10 @@ export async function PUT(
 /**
  * Get task status based on column
  */
-function getColumnStatus(columnTitle: string): string {
+function getColumnStatus(columnTitle: string): TaskStatus {
   const title = columnTitle.toLowerCase();
-  if (title.includes("done")) return "done";
-  if (title.includes("progress")) return "in_progress";
-  if (title.includes("review")) return "in_progress";
-  return "todo";
+  if (title.includes("done")) return TaskStatus.done;
+  if (title.includes("progress")) return TaskStatus.in_progress;
+  if (title.includes("review")) return TaskStatus.review;
+  return TaskStatus.todo;
 }

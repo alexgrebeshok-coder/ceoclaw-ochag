@@ -27,7 +27,7 @@ async function main() {
       message: 'User table ready'
     }, null, 2));
   } catch (error) {
-    console.error(error);
+    console.error('Migration error:', error);
     process.exitCode = 1;
   }
 }

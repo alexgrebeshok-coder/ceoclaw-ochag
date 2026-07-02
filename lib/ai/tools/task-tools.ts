@@ -5,7 +5,9 @@
 
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import { coerceTaskStatus } from "@/lib/prisma/enum-coercion";
+import type { Prisma, TaskStatus } from "@prisma/client";
+import { TaskStatus as TaskStatusEnum } from "@prisma/client";
 import type { AITool, ToolResult } from "./types";
 
 /**
@@ -74,7 +76,7 @@ export const createTaskTool: AITool = {
         title,
         description,
         priority,
-        status: "todo",
+        status: TaskStatusEnum.todo,
         dueDate,
         updatedAt: new Date(),
       };
@@ -141,7 +143,10 @@ export const listTasksTool: AITool = {
 
       const whereClause: Prisma.TaskWhereInput = { projectId };
       if (params.status) {
-        whereClause.status = params.status as string;
+        const status = coerceTaskStatus(params.status);
+        if (status) {
+          whereClause.status = status;
+        }
       }
       if (params.priority) {
         whereClause.priority = params.priority as string;
@@ -212,7 +217,10 @@ export const updateTaskStatusTool: AITool = {
   async execute(params: Record<string, unknown>): Promise<ToolResult> {
     try {
       const taskId = params.taskId as string;
-      const status = params.status as string;
+      const status = coerceTaskStatus(params.status);
+      if (!status) {
+        return { success: false, error: `Invalid task status: ${String(params.status)}` };
+      }
 
       const existingTask = await prisma.task.findUnique({
         where: { id: taskId },
@@ -226,7 +234,7 @@ export const updateTaskStatusTool: AITool = {
         status,
       };
 
-      if (status === "done") {
+      if (status === TaskStatusEnum.done) {
         updateData.completedAt = new Date();
       }
 

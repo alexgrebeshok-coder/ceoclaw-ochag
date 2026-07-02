@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import type { Approval } from "@prisma/client";
+import type { Approval, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { ApprovalStatus, coerceApprovalStatus } from "@/lib/prisma/enum-coercion";
 import type { WorkReportView } from "@/lib/work-reports/types";
 
 export const WORK_REPORT_APPROVAL_TYPE = "work_report_review";
@@ -31,7 +32,7 @@ export interface WorkReportApprovalWriteInput {
   entityId: string;
   title: string;
   description: string | null;
-  status: string;
+  status: ApprovalStatus;
   requestedById: string | null;
   reviewedById: string | null;
   comment: string | null;
@@ -159,6 +160,59 @@ function buildWorkReportApprovalDescription(report: WorkReportView) {
   return description ?? `Блокеры: ${blockers}`;
 }
 
+function toApprovalCreateInput(data: WorkReportApprovalWriteInput): Prisma.ApprovalUncheckedCreateInput {
+  return {
+    id: data.id,
+    type: data.type,
+    entityType: data.entityType,
+    entityId: data.entityId,
+    title: data.title,
+    description: data.description,
+    status: data.status,
+    requestedById: data.requestedById,
+    reviewedById: data.reviewedById,
+    comment: data.comment,
+    metadata: data.metadata,
+    reviewedAt: data.reviewedAt,
+    expiresAt: data.expiresAt,
+  };
+}
+
+function toApprovalUpdateInput(
+  data: Partial<WorkReportApprovalWriteInput>
+): Prisma.ApprovalUncheckedUpdateInput {
+  const update: Prisma.ApprovalUncheckedUpdateInput = {};
+
+  if (data.type !== undefined) update.type = data.type;
+  if (data.entityType !== undefined) update.entityType = data.entityType;
+  if (data.entityId !== undefined) update.entityId = data.entityId;
+  if (data.title !== undefined) update.title = data.title;
+  if (data.description !== undefined) update.description = data.description;
+  if (data.status !== undefined) update.status = data.status;
+  if (data.requestedById !== undefined) update.requestedById = data.requestedById;
+  if (data.reviewedById !== undefined) update.reviewedById = data.reviewedById;
+  if (data.comment !== undefined) update.comment = data.comment;
+  if (data.metadata !== undefined) update.metadata = data.metadata;
+  if (data.reviewedAt !== undefined) update.reviewedAt = data.reviewedAt;
+  if (data.expiresAt !== undefined) update.expiresAt = data.expiresAt;
+
+  return update;
+}
+
+function toApprovalUpdateManyInput(
+  data: Partial<WorkReportApprovalWriteInput>
+): Prisma.ApprovalUncheckedUpdateManyInput {
+  const update: Prisma.ApprovalUncheckedUpdateManyInput = {};
+
+  if (data.comment !== undefined) update.comment = data.comment;
+  if (data.status !== undefined) update.status = data.status;
+  if (data.reviewedAt !== undefined) update.reviewedAt = data.reviewedAt;
+  if (data.expiresAt !== undefined) update.expiresAt = data.expiresAt;
+  if (data.reviewedById !== undefined) update.reviewedById = data.reviewedById;
+
+  return update;
+}
+
 function buildBaseWriteInput(report: WorkReportView) {
   return {
     description: buildWorkReportApprovalDescription(report),
@@ -186,7 +240,7 @@ export async function syncWorkReportApprovalRecord(
         where: {
           entityId: reportId,
           entityType: WORK_REPORT_APPROVAL_ENTITY_TYPE,
-          status: "pending",
+          status: ApprovalStatus.pending,
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       }));
@@ -194,14 +248,14 @@ export async function syncWorkReportApprovalRecord(
     deps.createApproval ??
     ((data: WorkReportApprovalWriteInput) =>
       prisma.approval.create({
-        data,
+        data: toApprovalCreateInput(data),
       }));
   const updateApproval =
     deps.updateApproval ??
     ((id: string, data: Partial<WorkReportApprovalWriteInput>) =>
       prisma.approval.update({
         where: { id },
-        data,
+        data: toApprovalUpdateInput(data),
       }));
   const now = deps.now ?? (() => new Date());
   const createId = deps.createId ?? (() => randomUUID());
@@ -220,7 +274,7 @@ export async function syncWorkReportApprovalRecord(
         requestedById: requestedById ?? pending.requestedById ?? null,
         reviewedAt: null,
         reviewedById: null,
-        status: "pending",
+        status: ApprovalStatus.pending,
       });
     }
 
@@ -232,7 +286,7 @@ export async function syncWorkReportApprovalRecord(
       requestedById,
       reviewedAt: null,
       reviewedById: null,
-      status: "pending",
+      status: ApprovalStatus.pending,
     });
   }
 
@@ -244,7 +298,7 @@ export async function syncWorkReportApprovalRecord(
       expiresAt: null,
       reviewedAt,
       reviewedById,
-      status: report.status,
+      status: coerceApprovalStatus(report.status),
     } satisfies Partial<WorkReportApprovalWriteInput>;
 
     if (pending) {
@@ -262,7 +316,7 @@ export async function syncWorkReportApprovalRecord(
       requestedById,
       reviewedAt,
       reviewedById,
-      status: report.status,
+      status: coerceApprovalStatus(report.status),
     });
   }
 
@@ -290,9 +344,9 @@ export async function expirePendingWorkReportApprovals(
           where: {
             entityId: targetReportId,
             entityType: WORK_REPORT_APPROVAL_ENTITY_TYPE,
-            status: "pending",
+            status: ApprovalStatus.pending,
           },
-          data,
+          data: toApprovalUpdateManyInput(data),
         })
         .then((result) => result.count));
 
@@ -306,6 +360,6 @@ export async function expirePendingWorkReportApprovals(
     expiresAt: reviewedAt,
     reviewedAt,
     reviewedById,
-    status: "expired",
+    status: ApprovalStatus.expired,
   });
 }

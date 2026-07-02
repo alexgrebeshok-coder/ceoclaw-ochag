@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { notificationsListSchema } from "@/lib/validators/client-api-responses";
 
 interface Notification {
   id: string;
@@ -39,12 +41,7 @@ export const NotificationBell = React.memo(function NotificationBell() {
       const response = await fetch("/api/notifications?userId=default", {
         signal: controller.signal,
       });
-      if (!response.ok) {
-        console.error("[NotificationBell] Failed to fetch notifications:", response.status);
-        return;
-      }
-
-      const data = await response.json();
+      const data = await parseApiResponse(response, notificationsListSchema);
       setNotifications(data.notifications || []);
       setUnreadCount(data.unreadCount || 0);
     } catch (error) {
@@ -67,7 +64,7 @@ export const NotificationBell = React.memo(function NotificationBell() {
     };
   }, [fetchNotifications]);
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -75,8 +72,18 @@ export const NotificationBell = React.memo(function NotificationBell() {
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const markAsRead = useCallback(async (notificationId: string) => {
@@ -128,6 +135,8 @@ export const NotificationBell = React.memo(function NotificationBell() {
         onClick={() => setIsOpen(!isOpen)}
         className="relative transition-all duration-200 hover:scale-110"
         aria-label={`Уведомления (${unreadCount} непрочитанных)`}
+        aria-expanded={isOpen}
+        aria-haspopup="true"
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (

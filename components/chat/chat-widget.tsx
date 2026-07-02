@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { MessageCircle, X, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { DraggableFAB } from "./draggable-fab";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { aiChatResponseSchema } from "@/lib/validators/client-api-responses";
 
 interface Message {
   id: string;
@@ -37,6 +39,13 @@ export function ChatWidget() {
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const sendMessage = useCallback(async () => {
     if (!input.trim() || isLoading) return;
@@ -49,36 +58,56 @@ export function ChatWidget() {
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    const messageText = input;
     setInput("");
     setIsLoading(true);
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
-      // Call CEOClaw AI backend
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: input, provider: 'openrouter' }),
+        body: JSON.stringify({ message: messageText, provider: "openrouter" }),
+        signal: controller.signal,
       });
 
-      const data = await response.json();
+      const data = await parseApiResponse(response, aiChatResponseSchema, {
+        errorMessage: "Не удалось получить ответ AI",
+      });
 
       const assistantMessage: Message = {
         id: `assistant-${Date.now()}`,
         role: "assistant",
-        content: data.success ? data.response : (data.error || "Произошла ошибка. Попробуй ещё раз."),
+        content:
+          data.success === true && data.response
+            ? data.response
+            : data.error || "Произошла ошибка. Попробуй ещё раз.",
         timestamp: new Date(),
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+
       const errorMessage: Message = {
         id: `error-${Date.now()}`,
         role: "assistant",
-        content: "Ошибка соединения. Проверь подключение к OpenClaw.",
+        content:
+          error instanceof Error
+            ? error.message
+            : "Ошибка соединения. Проверь подключение к OpenClaw.",
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setIsLoading(false);
     }
   }, [input, isLoading]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { isTauriDesktop } from "@/lib/utils";
 
@@ -22,51 +22,54 @@ export function useDesktopHotkeys() {
   const router = useRouter();
   const isDesktop = typeof window !== "undefined" && isTauriDesktop();
 
-  const hotkeys: HotkeyConfig[] = [
-    {
-      key: "p",
-      metaKey: true,
-      action: () => router.push("/projects"),
-      description: "Projects (Cmd+P)",
-    },
-    {
-      key: "k",
-      metaKey: true,
-      action: () => router.push("/search"),
-      description: "Open search",
-    },
-    {
-      key: ",",
-      metaKey: true,
-      action: () => router.push("/settings"),
-      description: "Open settings",
-    },
-    {
-      key: "t",
-      metaKey: true,
-      action: () => router.push("/tasks"),
-      description: "Open tasks",
-    },
-    {
-      key: "r",
-      metaKey: true,
-      action: () => router.push("/risks"),
-      description: "Open risks",
-    },
-    {
-      key: "a",
-      metaKey: true,
-      shiftKey: true,
-      action: () => router.push("/analytics"),
-      description: "Open analytics",
-    },
-    {
-      key: "h",
-      metaKey: true,
-      action: () => router.push("/"),
-      description: "Go home (dashboard)",
-    },
-  ];
+  const hotkeys: HotkeyConfig[] = useMemo(
+    () => [
+      {
+        key: "p",
+        metaKey: true,
+        action: () => router.push("/projects"),
+        description: "Projects (Cmd+P)",
+      },
+      {
+        key: "k",
+        metaKey: true,
+        action: () => router.push("/search"),
+        description: "Open search",
+      },
+      {
+        key: ",",
+        metaKey: true,
+        action: () => router.push("/settings"),
+        description: "Open settings",
+      },
+      {
+        key: "t",
+        metaKey: true,
+        action: () => router.push("/tasks"),
+        description: "Open tasks",
+      },
+      {
+        key: "r",
+        metaKey: true,
+        action: () => router.push("/risks"),
+        description: "Open risks",
+      },
+      {
+        key: "a",
+        metaKey: true,
+        shiftKey: true,
+        action: () => router.push("/analytics"),
+        description: "Open analytics",
+      },
+      {
+        key: "h",
+        metaKey: true,
+        action: () => router.push("/"),
+        description: "Go home (dashboard)",
+      },
+    ],
+    [router],
+  );
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
