@@ -1,7 +1,7 @@
 # ADR-002: Prisma Schema Split — One DB, Four Schema Files
 
 **Date:** 2026-04-22
-**Status:** Accepted
+**Status:** Accepted (R0 consolidated 2026-07-02 — `schema.prisma` only until R2)
 **Deciders:** Александр Гребешок, Opus 4.7, Клод
 
 ---
@@ -34,9 +34,9 @@ import { PrismaClient } from '@freeclaude/coder-db' // freeclaude.prisma
 
 ### tools/prisma-merge
 
-Инструмент объединяет 4 файла → `merged.prisma` для:
-- `prisma migrate` (миграции используют полную схему)
-- `prisma db push` (в development)
+До R2: `npm run prisma:schema-check` — guardrail, что в `prisma/` только `schema.prisma`.
+
+После R2 (не реализовано): инструмент может собирать 4 domain-файла во временный артефакт для migrate; **не** хранить второй canon в git.
 
 ### Cross-schema FK
 
