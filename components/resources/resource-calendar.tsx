@@ -5,7 +5,7 @@
  * Green = available, Yellow = allocated, Red = overallocated
  */
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 
 interface DailyLoad {
   date: string;
@@ -25,6 +25,7 @@ export function ResourceCalendar({ projectId }: ResourceCalendarProps) {
   const [data, setData] = useState<DailyLoad[]>([]);
   const [loading, setLoading] = useState(true);
   const [weekOffset, setWeekOffset] = useState(0);
+  const requestIdRef = useRef(0);
 
   const weekStart = useMemo(() => {
     const d = new Date();
@@ -42,18 +43,48 @@ export function ResourceCalendar({ projectId }: ResourceCalendarProps) {
   }, [weekStart]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+    setLoading(true);
+
     const endDate = new Date(weekStart);
     endDate.setDate(endDate.getDate() + 6);
 
-    fetch(
-      `/api/resources/daily-load?projectId=${projectId}&startDate=${weekStart.toISOString()}&endDate=${endDate.toISOString()}`
-    )
-      .then((r) => r.json())
-      .then((d) => {
-        setData(d.loads || []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+    void (async () => {
+      try {
+        const response = await fetch(
+          `/api/resources/daily-load?projectId=${projectId}&startDate=${weekStart.toISOString()}&endDate=${endDate.toISOString()}`,
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Failed to load resource calendar (${response.status})`);
+        }
+
+        const payload = (await response.json()) as { loads?: DailyLoad[] };
+        if (requestIdRef.current !== requestId) {
+          return;
+        }
+
+        setData(payload.loads ?? []);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (requestIdRef.current === requestId) {
+          setData([]);
+        }
+      } finally {
+        if (requestIdRef.current === requestId) {
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
   }, [projectId, weekStart]);
 
   const resources = useMemo(() => {
