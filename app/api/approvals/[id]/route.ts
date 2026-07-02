@@ -9,6 +9,7 @@ import {
   WORK_REPORT_APPROVAL_ENTITY_TYPE,
   ensureApprovalActorUser,
 } from "@/lib/approvals/work-report-approval";
+import { findApprovalTenantScoped } from "@/lib/server/approval-tenant-scoped";
 import { advanceWorkflowRun } from "@/lib/orchestration/workflow-service";
 
 interface RouteContext {
@@ -21,12 +22,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const { id } = await context.params;
 
-  const approval = await prisma.approval.findUnique({
-    where: { id },
-    include: {
-      requestedBy: { select: { id: true, name: true, email: true, image: true } },
-      reviewedBy: { select: { id: true, name: true, email: true, image: true } },
-    },
+  const approval = await findApprovalTenantScoped(authResult.accessProfile, id, {
+    requestedBy: { select: { id: true, name: true, email: true, image: true } },
+    reviewedBy: { select: { id: true, name: true, email: true, image: true } },
   });
 
   if (!approval) {
