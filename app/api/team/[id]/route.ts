@@ -9,6 +9,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findTeamMemberTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,22 +30,11 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params;
-    const member = await prisma.teamMember.findUnique({
-      where: { id },
-      include: {
-        tasks: {
-          orderBy: { dueDate: "asc" },
-        },
-        projects: {
-          orderBy: { updatedAt: "desc" },
-        },
-        risks: {
-          orderBy: { severity: "desc" },
-        },
-        documents: {
-          orderBy: { updatedAt: "desc" },
-        },
-      },
+    const member = await findTeamMemberTenantScoped(authResult.accessProfile, id, {
+      tasks: { orderBy: { dueDate: "asc" } },
+      projects: { orderBy: { updatedAt: "desc" } },
+      risks: { orderBy: { severity: "desc" } },
+      documents: { orderBy: { updatedAt: "desc" } },
     });
 
     if (!member) {
