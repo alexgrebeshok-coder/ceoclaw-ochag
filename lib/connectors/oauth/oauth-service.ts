@@ -5,6 +5,10 @@
 
 import { prisma } from "@/lib/db";
 import {
+  decryptConnectorToken,
+  encryptConnectorToken,
+} from "./token-crypto";
+import {
   OAUTH_PROVIDERS,
   type OAuthProviderName,
 } from "./providers";
@@ -116,9 +120,11 @@ export async function refreshAccessToken(
   if (!clientId || !clientSecret)
     throw new Error(`Missing env for provider ${cred.provider}`);
 
+  const refreshToken = decryptConnectorToken(cred.refreshToken);
+
   const body = new URLSearchParams({
     grant_type: "refresh_token",
-    refresh_token: cred.refreshToken,
+    refresh_token: refreshToken,
     client_id: clientId,
     client_secret: clientSecret,
   });
@@ -150,8 +156,10 @@ export async function refreshAccessToken(
   await prisma.connectorCredential.update({
     where: { id: credentialId },
     data: {
-      accessToken: tokens.access_token,
-      ...(tokens.refresh_token && { refreshToken: tokens.refresh_token }),
+      accessToken: encryptConnectorToken(tokens.access_token),
+      ...(tokens.refresh_token && {
+        refreshToken: encryptConnectorToken(tokens.refresh_token),
+      }),
       tokenExpiresAt: expiresAt,
     },
   });
@@ -178,7 +186,7 @@ export async function getValidAccessToken(
     cred.tokenExpiresAt &&
     cred.tokenExpiresAt.getTime() > Date.now() + 5 * 60 * 1000
   ) {
-    return cred.accessToken;
+    return decryptConnectorToken(cred.accessToken);
   }
 
   // Refresh needed
@@ -224,8 +232,10 @@ export async function saveCredential(opts: {
       },
     },
     update: {
-      accessToken: opts.accessToken,
-      refreshToken: opts.refreshToken ?? undefined,
+      accessToken: encryptConnectorToken(opts.accessToken),
+      refreshToken: opts.refreshToken
+        ? encryptConnectorToken(opts.refreshToken)
+        : undefined,
       tokenExpiresAt: expiresAt,
       scopes: opts.scopes,
       accountEmail: opts.accountEmail,
@@ -237,8 +247,10 @@ export async function saveCredential(opts: {
       workspaceId: opts.workspaceId,
       connectorId: opts.connectorId,
       provider: opts.provider,
-      accessToken: opts.accessToken,
-      refreshToken: opts.refreshToken,
+      accessToken: encryptConnectorToken(opts.accessToken),
+      refreshToken: opts.refreshToken
+        ? encryptConnectorToken(opts.refreshToken)
+        : undefined,
       tokenExpiresAt: expiresAt,
       scopes: opts.scopes,
       accountEmail: opts.accountEmail,
@@ -256,7 +268,7 @@ export async function revokeCredential(credentialId: string) {
     where: { id: credentialId },
     data: {
       isActive: false,
-      accessToken: "REVOKED",
+      accessToken: encryptConnectorToken("REVOKED"),
       refreshToken: null,
     },
   });
