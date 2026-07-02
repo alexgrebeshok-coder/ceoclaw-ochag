@@ -219,12 +219,12 @@ export async function authorizeRequest(
   return jsonError(401, "UNAUTHORIZED", "Authentication required.");
 }
 
-export function withAuth(
-  req: NextRequest,
-  _res: NextResponse,
-  next: () => void
-) {
-  // This sync wrapper is deprecated - use authorizeRequest directly
-  console.warn("⚠️ withAuth() is deprecated. Use authorizeRequest() instead.");
-  next();
+/**
+ * Thin async wrapper — delegates to authorizeRequest (M3: real auth, not no-op).
+ */
+export async function withAuth(
+  request: NextRequest,
+  options: Parameters<typeof authorizeRequest>[1] = {}
+): Promise<AuthorizedRequestContext | NextResponse> {
+  return authorizeRequest(request, options);
 }

@@ -24,17 +24,19 @@ interface AccessProfileInput {
 }
 
 function getDefaultRole(): PlatformRole {
-  return normalizePlatformRole(
-    process.env.NEXT_PUBLIC_CEOCLAW_FAKE_ROLE ?? process.env.CEOCLAW_FAKE_ROLE ?? "PM"
-  );
+  if (process.env.NODE_ENV === "production") {
+    return "PM";
+  }
+  return normalizePlatformRole(process.env.CEOCLAW_FAKE_ROLE ?? "PM");
 }
 
 function getDefaultWorkspaceId(role: PlatformRole): PlatformWorkspaceId {
+  if (process.env.NODE_ENV === "production") {
+    return resolveAccessibleWorkspace(role, null).id;
+  }
   return resolveAccessibleWorkspace(
     role,
-    process.env.NEXT_PUBLIC_CEOCLAW_FAKE_WORKSPACE ??
-      process.env.CEOCLAW_FAKE_WORKSPACE ??
-      null
+    process.env.CEOCLAW_FAKE_WORKSPACE ?? null
   ).id;
 }
 
