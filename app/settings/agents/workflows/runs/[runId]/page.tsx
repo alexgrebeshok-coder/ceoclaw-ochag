@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLatestRequestGate } from "@/lib/hooks/use-latest-request-gate";
 
 type WorkflowStep = {
   id: string;
@@ -138,6 +139,8 @@ export default function WorkflowRunDetailPage({
   const [run, setRun] = useState<WorkflowRunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [advancing, setAdvancing] = useState(false);
+  const requestGate = useLatestRequestGate();
+  const activeControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     params.then((resolved) => setRunId(resolved.runId));
@@ -145,24 +148,41 @@ export default function WorkflowRunDetailPage({
 
   const fetchRun = useCallback(async () => {
     if (!runId) return;
+
+    activeControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    const generation = requestGate.next();
+    const { signal } = controller;
+
     try {
-      const res = await fetch(`/api/orchestration/workflow-runs/${runId}`);
+      const res = await fetch(`/api/orchestration/workflow-runs/${runId}`, { signal });
       const data = await res.json();
+      if (!requestGate.isLatest(generation)) return;
+
       if (!res.ok) {
         toast.error(data.error ?? "Failed to load workflow run");
         return;
       }
       setRun(data.run ?? null);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
       toast.error("Failed to load workflow run");
     } finally {
-      setLoading(false);
+      if (requestGate.isLatest(generation)) {
+        setLoading(false);
+      }
     }
-  }, [runId]);
+  }, [requestGate, runId]);
 
   useEffect(() => {
     if (!runId) return;
-    fetchRun();
+    void fetchRun();
+    return () => {
+      activeControllerRef.current?.abort();
+    };
   }, [fetchRun, runId]);
 
   useEffect(() => {

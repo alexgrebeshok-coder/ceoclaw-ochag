@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle, Clock, XCircle, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLatestRequestGate } from "@/lib/hooks/use-latest-request-gate";
 
 // ── Types ──
 
@@ -122,6 +123,13 @@ export default function RunDetailPage({
   const [runId, setRunId] = useState<string>("");
   const [replayingCheckpointId, setReplayingCheckpointId] = useState<string | null>(null);
   const router = useRouter();
+  const requestGate = useLatestRequestGate();
+  const activeControllerRef = useRef<AbortController | null>(null);
+  const runStatusRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    runStatusRef.current = run?.status ?? null;
+  }, [run?.status]);
 
   useEffect(() => {
     params.then((p) => setRunId(p.runId));
@@ -129,28 +137,53 @@ export default function RunDetailPage({
 
   const fetchRun = useCallback(async () => {
     if (!runId) return;
+
+    activeControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    const generation = requestGate.next();
+    const { signal } = controller;
+
     try {
-      const res = await fetch(`/api/orchestration/runs/${runId}`);
+      const res = await fetch(`/api/orchestration/runs/${runId}`, { signal });
       const data = await res.json();
+      if (!requestGate.isLatest(generation)) return;
+
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to load run");
+        setRun(null);
+        return;
+      }
+
       setRun(data.run ?? null);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
       toast.error("Failed to load run");
     } finally {
-      setLoading(false);
+      if (requestGate.isLatest(generation)) {
+        setLoading(false);
+      }
     }
-  }, [runId]);
+  }, [requestGate, runId]);
 
   useEffect(() => {
     if (!runId) return;
-    fetchRun();
-    // Live tail: poll if running
+    void fetchRun();
+
     const interval = setInterval(() => {
-      if (run?.status === "running" || run?.status === "queued") {
-        fetchRun();
+      const status = runStatusRef.current;
+      if (status === "running" || status === "queued") {
+        void fetchRun();
       }
     }, 3000);
-    return () => clearInterval(interval);
-  }, [runId, fetchRun, run?.status]);
+
+    return () => {
+      clearInterval(interval);
+      activeControllerRef.current?.abort();
+    };
+  }, [runId, fetchRun]);
 
   if (loading) {
     return (

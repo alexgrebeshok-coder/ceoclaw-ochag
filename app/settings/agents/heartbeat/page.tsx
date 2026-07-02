@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowLeft, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLatestRequestGate } from "@/lib/hooks/use-latest-request-gate";
 
 type AgentOption = {
   id: string;
@@ -90,8 +91,16 @@ export default function HeartbeatMonitorPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const requestGate = useLatestRequestGate();
+  const activeControllerRef = useRef<AbortController | null>(null);
 
   const fetchData = useCallback(async (background = false) => {
+    activeControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    const generation = requestGate.next();
+    const { signal } = controller;
+
     if (background) {
       setRefreshing(true);
     } else {
@@ -104,9 +113,9 @@ export default function HeartbeatMonitorPage() {
       if (agentFilter) params.set("agentId", agentFilter);
 
       const [activityRes, agentsRes, dlqRes] = await Promise.all([
-        fetch(`/api/orchestration/activity?${params.toString()}`),
-        fetch("/api/orchestration/agents"),
-        fetch("/api/orchestration/dlq?limit=6"),
+        fetch(`/api/orchestration/activity?${params.toString()}`, { signal }),
+        fetch("/api/orchestration/agents", { signal }),
+        fetch("/api/orchestration/dlq?limit=6", { signal }),
       ]);
 
       const [activityData, agentsData, dlqData]: [
@@ -114,6 +123,8 @@ export default function HeartbeatMonitorPage() {
         { agents?: AgentOption[] },
         { items?: DeadLetterItem[] }
       ] = await Promise.all([activityRes.json(), agentsRes.json(), dlqRes.json()]);
+
+      if (!requestGate.isLatest(generation)) return;
 
       setItems(activityData.items ?? []);
       setStats(activityData.stats ?? {});
@@ -125,16 +136,24 @@ export default function HeartbeatMonitorPage() {
           role: agent.role,
         }))
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
       toast.error("Failed to load heartbeat monitor");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestGate.isLatest(generation)) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [agentFilter, statusFilter]);
+  }, [agentFilter, requestGate, statusFilter]);
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
+    return () => {
+      activeControllerRef.current?.abort();
+    };
   }, [fetchData]);
 
   useEffect(() => {
