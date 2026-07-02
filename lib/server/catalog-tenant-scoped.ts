@@ -156,17 +156,17 @@ export async function findContractTenantScoped(
 }
 
 /** Document — вложенный ресурс; tenant через project.workspaceId. */
-export async function findDocumentTenantScoped(
+export async function findDocumentTenantScoped<S extends Record<string, unknown>>(
   profile: AccessProfile,
   id: string,
-  select?: { id: true; projectId?: true }
+  select: S
 ) {
   const workspaceIds = await accessibleWorkspaceIds(profile);
   if (workspaceIds.length === 0) return null;
 
   return prisma.document.findFirst({
     where: { id, project: { workspaceId: workspaceInFilter(workspaceIds) } },
-    select: select ?? { id: true },
+    select: select as never,
   });
 }
 

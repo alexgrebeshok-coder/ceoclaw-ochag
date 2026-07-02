@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import { databaseUnavailable, notFound, serverError } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findProjectTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,10 +39,7 @@ export async function POST(
     }
 
     const { id } = await params;
-    const project = await prisma.project.findUnique({
-      where: { id },
-      select: { id: true },
-    });
+    const project = await findProjectTenantScoped(authResult.accessProfile, id);
 
     if (!project) {
       return notFound("Project not found");
@@ -58,7 +56,7 @@ export async function POST(
       type: parsed.type as Parameters<typeof indexDocument>[0]["type"],
       source: parsed.source,
       projectId: id,
-      workspaceId: parsed.workspaceId,
+      workspaceId: authResult.accessProfile.workspaceId,
       metadata: parsed.metadata,
     });
 

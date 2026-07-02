@@ -11,6 +11,7 @@ import {
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findDocumentTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -101,15 +102,10 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
     const { id } = await params;
     const body = (await request.json()) as Record<string, unknown>;
 
-    const existingDocument = await prisma.document.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        projectId: true,
-        project: {
-          select: { id: true },
-        },
-      },
+    const existingDocument = await findDocumentTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+      project: { select: { id: true } },
     });
 
     if (!existingDocument || !existingDocument.project) {
@@ -213,15 +209,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
 
     const { id } = await params;
 
-    const existingDocument = await prisma.document.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        projectId: true,
-        project: {
-          select: { id: true },
-        },
-      },
+    const existingDocument = await findDocumentTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+      project: { select: { id: true } },
     });
 
     if (!existingDocument || !existingDocument.project) {

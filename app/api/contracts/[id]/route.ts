@@ -11,6 +11,7 @@ import {
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findContractTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { contractSchema } from "@/lib/validators/resource-finance";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -58,6 +59,9 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     const { id } = await params;
     const parsed = await validateBody(request, contractSchema.partial());
     if (isValidationError(parsed)) return parsed;
+
+    const existing = await findContractTenantScoped(authResult.accessProfile, id);
+    if (!existing) return notFound("Contract not found");
 
     const contract = await prisma.contract.update({
       where: { id },

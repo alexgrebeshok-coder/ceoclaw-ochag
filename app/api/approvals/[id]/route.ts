@@ -54,7 +54,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const existing = await prisma.approval.findUnique({ where: { id } });
+  const existing = await findApprovalTenantScoped(authResult.accessProfile, id, {
+    id: true,
+    entityType: true,
+    entityId: true,
+    status: true,
+    metadata: true,
+  });
   if (!existing) {
     return NextResponse.json({ error: "Approval not found" }, { status: 404 });
   }

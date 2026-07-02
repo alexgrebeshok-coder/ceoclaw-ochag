@@ -11,6 +11,7 @@ import {
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findEquipmentTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { equipmentSchema } from "@/lib/validators/resource-finance";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -66,6 +67,9 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     const parsed = await validateBody(request, equipmentSchema.partial());
     if (isValidationError(parsed)) return parsed;
 
+    const existing = await findEquipmentTenantScoped(authResult.accessProfile, id);
+    if (!existing) return notFound("Equipment not found");
+
     const equipment = await prisma.equipment.update({
       where: { id },
       data: parsed,
@@ -88,6 +92,9 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
 
   try {
     const { id } = await params;
+    const existing = await findEquipmentTenantScoped(authResult.accessProfile, id);
+    if (!existing) return notFound("Equipment not found");
+
     await prisma.equipment.delete({ where: { id } });
     return NextResponse.json({ deleted: true });
   } catch (error) {

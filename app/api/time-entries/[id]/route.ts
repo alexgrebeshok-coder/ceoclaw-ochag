@@ -4,6 +4,7 @@ import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { badRequest, databaseUnavailable, notFound, serverError } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findTimeEntryTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 /**
  * PUT /api/time-entries/[id] — Stop timer (set endTime)
@@ -31,9 +32,10 @@ export async function PUT(
     const body = await request.json();
     const { endTime, description } = body;
 
-    const entry = await prisma.timeEntry.findUnique({
-      where: { id },
-      select: { id: true, startTime: true, endTime: true },
+    const entry = await findTimeEntryTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      startTime: true,
+      endTime: true,
     });
 
     if (!entry) {
@@ -96,10 +98,7 @@ export async function DELETE(
 
     const { id } = await params;
 
-    const entry = await prisma.timeEntry.findUnique({
-      where: { id },
-      select: { id: true },
-    });
+    const entry = await findTimeEntryTenantScoped(authResult.accessProfile, id);
 
     if (!entry) {
       return notFound("Time entry not found");

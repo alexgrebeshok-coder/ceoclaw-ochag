@@ -14,6 +14,7 @@ import {
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findExpenseTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { updateExpenseSchema } from "@/lib/validators/expense";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -103,6 +104,14 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
       return data;
     }
 
+    const existing = await findExpenseTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+    });
+    if (!existing) {
+      return notFound("Expense not found");
+    }
+
     const expense = await prisma.expense.update({
       where: { id },
       data: {
@@ -175,6 +184,11 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
   }
 
   try {
+    const existing = await findExpenseTenantScoped(authResult.accessProfile, id);
+    if (!existing) {
+      return notFound("Expense not found");
+    }
+
     // Audit ДО удаления — id ещё валиден (Фаза 2 §5.2.3).
     await AuditLogger.logWithActor({
       action: "expense:delete",
