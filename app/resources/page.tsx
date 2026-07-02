@@ -19,35 +19,22 @@ import {
   YAxis,
 } from "recharts";
 
-import type { ExpensesResponse } from "@/components/expenses/types";
-import type { EquipmentView, MaterialView } from "@/components/resources/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientChart } from "@/components/ui/client-chart";
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import { formatCurrency, safePercent } from "@/lib/utils";
+import {
+  expensesResponseSchema,
+  resourcesEquipmentResponseSchema,
+  resourcesMaterialsResponseSchema,
+  resourcesTeamResponseSchema,
+} from "@/lib/validators/client-api-responses";
 
-type TeamResponse = {
-  team: Array<{
-    id: string;
-    name: string;
-    role: string;
-    capacity: number;
-    allocated: number;
-    hourlyRate: number | null;
-    activeTasks: number;
-    capacityUsed: number;
-    projects: Array<{ id: string; name: string }>;
-  }>;
-};
-
-type EquipmentResponse = {
-  equipment: EquipmentView[];
-};
-
-type MaterialsResponse = {
-  materials: MaterialView[];
-};
+const fetchTeam = createApiFetcher(resourcesTeamResponseSchema);
+const fetchEquipment = createApiFetcher(resourcesEquipmentResponseSchema);
+const fetchMaterials = createApiFetcher(resourcesMaterialsResponseSchema);
+const fetchExpenses = createApiFetcher(expensesResponseSchema);
 
 function MetricCard({
   title,
@@ -77,19 +64,13 @@ function MetricCard({
 }
 
 export default function ResourcesPage() {
-  const { data: teamResponse } = useSWR<TeamResponse>("/api/team", (url: string) =>
-    api.get<TeamResponse>(url)
-  );
-  const { data: equipmentResponse } = useSWR<EquipmentResponse>("/api/equipment", (url: string) =>
-    api.get<EquipmentResponse>(url)
-  );
-  const { data: materialsResponse } = useSWR<MaterialsResponse>(
+  const { data: teamResponse } = useSWR("/api/team", fetchTeam);
+  const { data: equipmentResponse } = useSWR("/api/equipment", fetchEquipment);
+  const { data: materialsResponse } = useSWR(
     "/api/materials?lowStock=true",
-    (url: string) => api.get<MaterialsResponse>(url)
+    fetchMaterials
   );
-  const { data: expensesResponse } = useSWR<ExpensesResponse>("/api/expenses", (url: string) =>
-    api.get<ExpensesResponse>(url)
-  );
+  const { data: expensesResponse } = useSWR("/api/expenses", fetchExpenses);
 
   const team = teamResponse?.team ?? [];
   const equipment = equipmentResponse?.equipment ?? [];
@@ -97,9 +78,11 @@ export default function ResourcesPage() {
   const expenses = expensesResponse?.expenses ?? [];
 
   const avgUtilization = team.length
-    ? Math.round(team.reduce((sum, member) => sum + member.allocated, 0) / team.length)
+    ? Math.round(team.reduce((sum, member) => sum + (member.allocated ?? 0), 0) / team.length)
     : 0;
-  const overallocatedPeople = team.filter((member) => member.allocated > member.capacity);
+  const overallocatedPeople = team.filter(
+    (member) => (member.allocated ?? 0) > member.capacity
+  );
   const assignedEquipment = equipment.filter(
     (item) => item.project || item.status !== "available"
   );
@@ -107,7 +90,7 @@ export default function ResourcesPage() {
   const teamLoadData = team.map((member) => ({
     name: member.name,
     capacity: member.capacity,
-    allocated: member.allocated,
+    allocated: member.allocated ?? 0,
   }));
 
   const resourceCostByProject = Object.values(
@@ -122,6 +105,9 @@ export default function ResourcesPage() {
         }
       >
     >((accumulator, expense) => {
+      if (!expense.project || !expense.category) {
+        return accumulator;
+      }
       const key = expense.project.id;
       const current = accumulator[key] ?? {
         project: expense.project.name,
@@ -155,8 +141,8 @@ export default function ResourcesPage() {
   const overallocationReport = overallocatedPeople.map((member) => ({
     id: member.id,
     label: member.name,
-    description: `${member.allocated}% из ${member.capacity}% · ${member.activeTasks} активных задач`,
-    overload: member.allocated - member.capacity,
+    description: `${member.allocated ?? 0}% из ${member.capacity}% · ${member.activeTasks ?? 0} активных задач`,
+    overload: (member.allocated ?? 0) - member.capacity,
   }));
 
   return (

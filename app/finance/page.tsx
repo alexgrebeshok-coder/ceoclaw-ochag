@@ -26,14 +26,13 @@ import {
 } from "recharts";
 
 import { ExpenseSummary } from "@/components/expenses/expense-summary";
-import type { ExpensesResponse } from "@/components/expenses/types";
-import type { ContractView } from "@/components/resources/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClientChart } from "@/components/ui/client-chart";
 import { Progress } from "@/components/ui/progress";
-import { api } from "@/lib/client/api-error";
+import { api, createApiFetcher } from "@/lib/client/api-error";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import {
   getDemoContracts,
   getDemoEvmHistory,
@@ -43,6 +42,21 @@ import {
 } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
 import { useBudgetData } from "@/lib/hooks/use-budget-data";
+import {
+  contractsListResponseSchema,
+  downloadUrlResponseSchema,
+  evmHistoryResponseSchema,
+  expensesResponseSchema,
+  evmSnapshotResponseSchema,
+  portfolioEvmResponseSchema,
+  projectsFinanceResponseSchema,
+} from "@/lib/validators/client-api-responses";
+
+const fetchExpenses = createApiFetcher(expensesResponseSchema);
+const fetchContracts = createApiFetcher(contractsListResponseSchema);
+const fetchPortfolioEvm = createApiFetcher(portfolioEvmResponseSchema);
+const fetchProjectsFinance = createApiFetcher(projectsFinanceResponseSchema);
+const fetchEvmHistory = createApiFetcher(evmHistoryResponseSchema);
 import { formatCurrency, safePercent } from "@/lib/utils";
 
 type FinanceMetric = {
@@ -51,70 +65,6 @@ type FinanceMetric = {
   trend?: "up" | "down" | "neutral";
   trendValue?: string;
   status: "success" | "warning" | "danger" | "info";
-};
-
-type EvmMetricPayload = {
-  BAC: number;
-  PV: number;
-  EV: number;
-  AC: number;
-  CV: number;
-  SV: number;
-  CPI: number;
-  SPI: number;
-  EAC: number;
-  ETC: number;
-  VAC: number;
-  TCPI: number | null;
-  TCPI_EAC: number | null;
-};
-
-type PortfolioEvmResponse = {
-  referenceDate: string;
-  metrics: EvmMetricPayload;
-  projects: Array<{
-    projectId: string;
-    projectName: string;
-    source: "task_costs" | "project_budget";
-    metrics: EvmMetricPayload;
-    summary: {
-      taskCount: number;
-      costedTaskCount: number;
-      taskBudgetCoverage: number;
-    };
-  }>;
-  summary: {
-    projectCount: number;
-    taskCount: number;
-    costedTaskCount: number;
-  };
-};
-
-type EvmHistoryResponse = {
-  projectId: string;
-  snapshots: Array<{
-    id: string;
-    date: string;
-    bac: number;
-    pv: number;
-    ev: number;
-    ac: number;
-    cpi: number | null;
-    spi: number | null;
-    eac: number | null;
-    tcpi: number | null;
-  }>;
-};
-
-type ProjectsFinanceResponse = {
-  projects: Array<{
-    id: string;
-    name: string;
-    start: string;
-    end: string;
-    budgetPlan: number | null;
-    budgetFact: number | null;
-  }>;
 };
 
 function FinanceMetricCard({ metric }: { metric: FinanceMetric }) {
@@ -176,26 +126,22 @@ export default function FinancePage() {
   const [isSavingSnapshot, setIsSavingSnapshot] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState("");
 
-  const { data: liveExpensesResponse } = useSWR<ExpensesResponse>(isDemoWorkspace ? null : "/api/expenses", (url: string) =>
-    api.get<ExpensesResponse>(url)
-  );
-  const { data: liveContractsResponse } = useSWR<{ contracts: ContractView[] }>(isDemoWorkspace ? null : "/api/contracts", (url: string) =>
-    api.get<{ contracts: ContractView[] }>(url)
-  );
+  const { data: liveExpensesResponse } = useSWR(isDemoWorkspace ? null : "/api/expenses", fetchExpenses);
+  const { data: liveContractsResponse } = useSWR(isDemoWorkspace ? null : "/api/contracts", fetchContracts);
   const {
     data: liveEvmPortfolio,
     isLoading: evmLoading,
     mutate: refreshEvm,
-  } = useSWR<PortfolioEvmResponse>(isDemoWorkspace ? null : "/api/evm", (url: string) => api.get<PortfolioEvmResponse>(url));
-  const { data: liveScheduledProjects } = useSWR<ProjectsFinanceResponse>(
+  } = useSWR(isDemoWorkspace ? null : "/api/evm", fetchPortfolioEvm);
+  const { data: liveScheduledProjects } = useSWR(
     isDemoWorkspace
       ? null
       : "/api/projects?limit=50&includeTasks=false&includeTeam=false&includeRisks=false&includeMilestones=false&includeDocuments=false",
-    (url: string) => api.get<ProjectsFinanceResponse>(url)
+    fetchProjectsFinance
   );
-  const { data: liveEvmHistory, mutate: refreshHistory } = useSWR<EvmHistoryResponse>(
+  const { data: liveEvmHistory, mutate: refreshHistory } = useSWR(
     isDemoWorkspace ? null : selectedProjectId ? `/api/evm/history?projectId=${selectedProjectId}` : null,
-    (url: string) => api.get<EvmHistoryResponse>(url)
+    fetchEvmHistory
   );
   const expensesResponse = useMemo(
     () => (isDemoWorkspace ? getDemoExpensesResponse() : liveExpensesResponse),
@@ -246,7 +192,7 @@ export default function FinancePage() {
     const totalPlanned = budgetData.reduce((sum, item) => sum + item.planned, 0);
     const totalActual = budgetData.reduce((sum, item) => sum + item.actual, 0);
     const totalVariance = totalPlanned - totalActual;
-    const cpi = evmPortfolio.metrics.CPI;
+    const cpi = evmPortfolio.metrics.CPI ?? 0;
     const tcpi = evmPortfolio.metrics.TCPI;
 
     return [
@@ -339,7 +285,7 @@ export default function FinancePage() {
 
   const projectsAtRisk = useMemo(() => {
     return (evmPortfolio?.projects ?? []).filter(
-      (project) => project.metrics.CPI < 0.9 || project.metrics.SPI < 0.9
+      (project) => (project.metrics.CPI ?? 1) < 0.9 || (project.metrics.SPI ?? 1) < 0.9
     );
   }, [evmPortfolio]);
 
@@ -366,13 +312,17 @@ export default function FinancePage() {
 
     return contracts
       .filter((contract) => {
+        if (!contract.endDate) {
+          return false;
+        }
         const endTime = new Date(contract.endDate).getTime();
         return Number.isFinite(endTime) && endTime < now && contract.paidAmount < contract.amount;
       })
-      .sort(
-        (left, right) =>
-          new Date(left.endDate).getTime() - new Date(right.endDate).getTime()
-      )
+      .sort((left, right) => {
+        const leftEnd = left.endDate ? new Date(left.endDate).getTime() : 0;
+        const rightEnd = right.endDate ? new Date(right.endDate).getTime() : 0;
+        return leftEnd - rightEnd;
+      })
       .slice(0, 6);
   }, [contracts]);
 
@@ -414,7 +364,9 @@ export default function FinancePage() {
         throw new Error("Export failed");
       }
 
-      const result = (await response.json()) as { downloadUrl?: string };
+      const result = await parseApiResponse(response, downloadUrlResponseSchema, {
+        invalidShapeMessage: "Invalid finance export response.",
+      });
       if (result.downloadUrl) {
         window.open(result.downloadUrl, "_blank");
       }
@@ -435,7 +387,7 @@ export default function FinancePage() {
 
     setIsSavingSnapshot(true);
     try {
-      await api.post("/api/evm/snapshot", { projectId: selectedProjectId });
+      await api.post("/api/evm/snapshot", { projectId: selectedProjectId }, evmSnapshotResponseSchema);
       await Promise.all([refreshHistory(), refreshEvm()]);
     } catch (error) {
       console.error("EVM snapshot save failed:", error);
@@ -498,12 +450,12 @@ export default function FinancePage() {
                   <div>
                     <p className="font-medium text-[var(--ink)]">{item.projectName}</p>
                     <p className="text-xs text-[var(--ink-muted)]">
-                      CPI {item.metrics.CPI.toFixed(2)} · SPI {item.metrics.SPI.toFixed(2)} ·{" "}
+                      CPI {(item.metrics.CPI ?? 0).toFixed(2)} · SPI {(item.metrics.SPI ?? 0).toFixed(2)} ·{" "}
                       {item.source === "task_costs" ? "по задачам" : "по бюджету проекта"}
                     </p>
                   </div>
                   <Badge variant="danger">
-                    {Math.min(item.metrics.CPI, item.metrics.SPI).toFixed(2)}
+                    {Math.min(item.metrics.CPI ?? 0, item.metrics.SPI ?? 0).toFixed(2)}
                   </Badge>
                 </div>
               ))}
@@ -710,18 +662,20 @@ export default function FinancePage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-sm font-medium text-[var(--ink)]">
-                      {contract.number} · {contract.title}
+                      {contract.number ?? contract.id} · {contract.title}
                     </div>
                     <Badge variant="danger">
                       {safePercent(contract.paidAmount, contract.amount)}%
                     </Badge>
                   </div>
                   <div className="mt-1 text-xs text-[var(--ink-muted)]">
-                    {contract.supplier.name} · {contract.project.name} · закрытие{" "}
-                    {new Date(contract.endDate).toLocaleDateString("ru-RU")}
+                    {contract.supplier?.name ?? "—"} · {contract.project?.name ?? "—"} · закрытие{" "}
+                    {contract.endDate
+                      ? new Date(contract.endDate).toLocaleDateString("ru-RU")
+                      : "—"}
                   </div>
                   <div className="mt-2 text-sm font-semibold text-rose-600">
-                    Остаток {formatCurrency(contract.amount - contract.paidAmount, contract.currency)}
+                    Остаток {formatCurrency(contract.amount - contract.paidAmount, contract.currency ?? "RUB")}
                   </div>
                 </div>
               ))
