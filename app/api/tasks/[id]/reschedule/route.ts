@@ -19,6 +19,7 @@ import {
 import { getProjectSchedulingContext } from "@/lib/scheduling/service";
 import { badRequest, databaseUnavailable, notFound, serverError } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findTaskTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 export async function POST(
   request: NextRequest,
@@ -54,21 +55,18 @@ export async function POST(
       return badRequest("Invalid newStartDate format");
     }
 
-    const task = await prisma.task.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        title: true,
-        projectId: true,
-        startDate: true,
-        dueDate: true,
-        estimatedHours: true,
-        percentComplete: true,
-        isMilestone: true,
-        isManualSchedule: true,
-        constraintType: true,
-        constraintDate: true,
-      },
+    const task = await findTaskTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      title: true,
+      projectId: true,
+      startDate: true,
+      dueDate: true,
+      estimatedHours: true,
+      percentComplete: true,
+      isMilestone: true,
+      isManualSchedule: true,
+      constraintType: true,
+      constraintDate: true,
     });
 
     if (!task) {

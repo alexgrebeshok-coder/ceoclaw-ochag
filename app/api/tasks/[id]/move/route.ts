@@ -9,6 +9,8 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findTaskTenantScoped } from "@/lib/server/catalog-tenant-scoped";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 /**
  * PUT /api/tasks/[id]/move — Move task to another column
@@ -41,17 +43,26 @@ export async function PUT(
       return badRequest("columnId is required");
     }
 
-    const task = await prisma.task.findUnique({
-      where: { id },
-      select: { columnId: true, order: true, projectId: true },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Task not found");
+    }
+
+    const task = await findTaskTenantScoped(authResult.accessProfile, id, {
+      columnId: true,
+      order: true,
+      projectId: true,
     });
 
     if (!task) {
       return notFound("Task not found");
     }
 
-    const column = await prisma.column.findUnique({
-      where: { id: columnId },
+    const column = await prisma.column.findFirst({
+      where: {
+        id: columnId,
+        board: { project: { workspaceId: { in: workspaces } } },
+      },
       select: {
         id: true,
         title: true,

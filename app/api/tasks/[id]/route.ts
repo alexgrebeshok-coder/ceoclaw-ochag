@@ -15,6 +15,7 @@ import {
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findTaskTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { enrichTaskWithDependencyInsights } from "@/lib/tasks/dependency-insights";
 import { updateTaskSchema } from "@/lib/validators/task";
 
@@ -158,6 +159,22 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
     const { assigneeId, description, dueDate, order, priority, status, title } = parsed;
     const nextStatus = normalizeTaskStatus(status);
 
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Task not found");
+    }
+
+    // Tenant-scoping (Write-IDOR): findFirst перед мутацией — чужой UUID → 404, update не выполняется.
+    const scopedTask = await findTaskTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+      status: true,
+      percentComplete: true,
+    });
+    if (!scopedTask) {
+      return notFound("Task not found");
+    }
+
     let currentTask:
       | {
           id: string;
@@ -165,19 +182,10 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
           status: string;
           percentComplete: number | null;
         }
-      | null = null;
+      | null = scopedTask;
     let orderUpdate: Record<string, unknown> = {};
     let statusProgressUpdate: Record<string, unknown> = {};
     if (nextStatus) {
-      currentTask = await prisma.task.findUnique({
-        where: { id },
-        select: { id: true, projectId: true, status: true, percentComplete: true },
-      });
-
-      if (!currentTask) {
-        return notFound("Task not found");
-      }
-
       if (currentTask.status !== nextStatus) {
         const maxOrder = await prisma.task.aggregate({
           where: {
@@ -281,6 +289,11 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
 
         if (!runtime.databaseConfigured) {
       return databaseUnavailable(runtime.dataMode);
+    }
+
+    const scopedTask = await findTaskTenantScoped(authResult.accessProfile, id, { id: true });
+    if (!scopedTask) {
+      return notFound("Task not found");
     }
 
     // Audit ДО удаления — id ещё валиден (Фаза 2 §5.2.3).

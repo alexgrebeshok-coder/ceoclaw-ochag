@@ -110,6 +110,81 @@ export async function findEquipmentTenantScoped(
   });
 }
 
+/** Task — вложенный ресурс; tenant через project.workspaceId. */
+export async function findTaskTenantScoped<S extends Record<string, unknown>>(
+  profile: AccessProfile,
+  id: string,
+  select: S
+) {
+  const workspaceIds = await accessibleWorkspaceIds(profile);
+  if (workspaceIds.length === 0) return null;
+
+  return prisma.task.findFirst({
+    where: { id, project: { workspaceId: workspaceInFilter(workspaceIds) } },
+    select: select as never,
+  });
+}
+
+/** Expense — вложенный ресурс; tenant через project.workspaceId. */
+export async function findExpenseTenantScoped(
+  profile: AccessProfile,
+  id: string,
+  select?: { id: true; projectId?: true }
+) {
+  const workspaceIds = await accessibleWorkspaceIds(profile);
+  if (workspaceIds.length === 0) return null;
+
+  return prisma.expense.findFirst({
+    where: { id, project: { workspaceId: workspaceInFilter(workspaceIds) } },
+    select: select ?? { id: true },
+  });
+}
+
+/** Contract — вложенный ресурс; tenant через project.workspaceId. */
+export async function findContractTenantScoped(
+  profile: AccessProfile,
+  id: string,
+  select?: { id: true }
+) {
+  const workspaceIds = await accessibleWorkspaceIds(profile);
+  if (workspaceIds.length === 0) return null;
+
+  return prisma.contract.findFirst({
+    where: { id, project: { workspaceId: workspaceInFilter(workspaceIds) } },
+    select: select ?? { id: true },
+  });
+}
+
+/** Document — вложенный ресурс; tenant через project.workspaceId. */
+export async function findDocumentTenantScoped(
+  profile: AccessProfile,
+  id: string,
+  select?: { id: true; projectId?: true }
+) {
+  const workspaceIds = await accessibleWorkspaceIds(profile);
+  if (workspaceIds.length === 0) return null;
+
+  return prisma.document.findFirst({
+    where: { id, project: { workspaceId: workspaceInFilter(workspaceIds) } },
+    select: select ?? { id: true },
+  });
+}
+
+/** TimeEntry — tenant через task.project.workspaceId. */
+export async function findTimeEntryTenantScoped(
+  profile: AccessProfile,
+  id: string,
+  select?: { id: true; startTime?: true; endTime?: true }
+) {
+  const workspaceIds = await accessibleWorkspaceIds(profile);
+  if (workspaceIds.length === 0) return null;
+
+  return prisma.timeEntry.findFirst({
+    where: { id, task: { project: { workspaceId: workspaceInFilter(workspaceIds) } } },
+    select: select ?? { id: true },
+  });
+}
+
 export async function findProjectTenantScoped(
   profile: AccessProfile,
   id: string,
