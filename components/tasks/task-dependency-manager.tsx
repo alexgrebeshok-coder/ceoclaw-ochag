@@ -101,9 +101,7 @@ export const TaskDependencyManager = React.memo(function TaskDependencyManager({
   }, [fetchDependencies]);
 
   useEffect(() => {
-    if (dependencies.length >= 0) {
-      fetchAvailableTasks();
-    }
+    fetchAvailableTasks();
   }, [fetchAvailableTasks, dependencies.length]);
 
   const handleAddDependency = useCallback(async () => {
