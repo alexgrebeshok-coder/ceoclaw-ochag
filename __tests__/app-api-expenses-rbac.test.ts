@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   expenseCreate: vi.fn(),
   expenseUpdate: vi.fn(),
   expenseDelete: vi.fn(),
+  expenseFindFirst: vi.fn(),
 }));
 
 vi.mock("@/app/api/middleware/auth", () => ({ authorizeRequest: mocks.authorizeRequest }));
@@ -35,9 +36,13 @@ vi.mock("@/lib/prisma", () => ({
       create: mocks.expenseCreate,
       update: mocks.expenseUpdate,
       delete: mocks.expenseDelete,
+      findFirst: mocks.expenseFindFirst,
       findMany: vi.fn().mockResolvedValue([]),
     },
   },
+}));
+vi.mock("@/lib/db", () => ({
+  prisma: { expense: { findFirst: mocks.expenseFindFirst } },
 }));
 vi.mock("@/lib/server/runtime-mode", () => ({
   getServerRuntimeState: () => ({ databaseConfigured: true, dataMode: "live" }),
@@ -104,6 +109,7 @@ describe("expenses write — granular RBAC pilot", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authorizeRequest.mockResolvedValue(authContext(EXEC, "EXEC") as never);
+    mocks.expenseFindFirst.mockResolvedValue({ id: "expense-1", projectId: "project-1" });
     mocks.expenseCreate.mockResolvedValue(createdExpense);
     mocks.expenseUpdate.mockResolvedValue(createdExpense);
     mocks.expenseDelete.mockResolvedValue(createdExpense);
