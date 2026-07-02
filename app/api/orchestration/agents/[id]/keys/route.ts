@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { createApiKey, listApiKeys } from "@/lib/orchestration/agent-service";
 import { getErrorMessage } from "@/lib/orchestration/error-utils";
+import { findAgentTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -15,6 +16,11 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (authResult instanceof NextResponse) return authResult;
 
     const { id } = await params;
+    const agent = await findAgentTenantScoped(authResult.accessProfile, id);
+    if (!agent) {
+      return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    }
+
     const keys = await listApiKeys(id);
     return NextResponse.json({ keys });
   } catch (error: unknown) {
@@ -29,6 +35,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (authResult instanceof NextResponse) return authResult;
 
     const { id } = await params;
+    const agent = await findAgentTenantScoped(authResult.accessProfile, id);
+    if (!agent) {
+      return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    }
+
     const body = await req.json();
     const name = body.name || "default";
 

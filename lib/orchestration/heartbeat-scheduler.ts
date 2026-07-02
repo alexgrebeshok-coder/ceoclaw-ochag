@@ -312,12 +312,17 @@ export async function processHeartbeatQueue(
 
       let response: Response | null = null;
       let transportError: unknown = null;
+      const internalApiKey =
+        process.env.CRON_SECRET ?? process.env.DASHBOARD_API_KEY ?? "";
       try {
         response = await fetchImpl(
           `http://localhost:${gatewayPort}/api/orchestration/heartbeat/execute`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(internalApiKey ? { Authorization: `Bearer ${internalApiKey}` } : {}),
+            },
             body: JSON.stringify({
               runId,
               agentId: req.agentId,

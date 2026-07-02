@@ -10,6 +10,7 @@ import {
 import { enrichTasksWithDependencyInsights } from "@/lib/tasks/dependency-insights";
 import { mapBoardRecordToView } from "@/lib/kanban/mapper";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 /**
  * GET /api/boards/[id] — Get board with columns and tasks
@@ -35,8 +36,20 @@ export async function GET(
 
     const { id } = await params;
 
-    const board = await prisma.board.findUnique({
-      where: { id },
+    // Tenant-scoping (аудит C2): Board — вложенный ресурс (без прямого workspaceId,
+    // только projectId→project.workspaceId), поэтому ограничиваем по воркспейсу
+    // родительского project (план 1.1, шаг 8: валидация принадлежности родителя).
+    // permission VIEW_TASKS проверяет право «смотреть задачи», но НЕ принадлежность
+    // чужому воркспейсу — без этого фильтра чужой UUID открывает доску любой
+    // организации (IDOR). findFirst (НЕ findUnique): workspaceId не входит в
+    // уникальный ключ Board, фильтр возможен только через relation-where.
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Board not found");
+    }
+
+    const board = await prisma.board.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       select: {
         id: true,
         name: true,

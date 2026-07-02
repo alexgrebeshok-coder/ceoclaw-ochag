@@ -1,18 +1,11 @@
 /**
- * Admin API - Fix Membership table
- * Drops and recreates Membership table with correct columns
+ * One-off admin task (former GET /api/admin/fix-membership)
+ * Run: npm run admin:fix:membership
  */
 
-import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { authorizeAdminRoute } from "../_utils";
 
-export async function GET(request: NextRequest) {
-  const authResult = await authorizeAdminRoute(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+async function main() {
   try {
     const results: string[] = [];
 
@@ -60,16 +53,22 @@ export async function GET(request: NextRequest) {
     await prisma.$executeRaw`CREATE INDEX IF NOT EXISTS "Membership_teamMemberId_idx" ON "Membership"("teamMemberId");`;
     results.push('Indexes created');
 
-    return NextResponse.json({ 
+    console.log(JSON.stringify({ 
       success: true, 
       message: 'Membership table fixed successfully',
       tables: results
-    });
+    }, null, 2));
   } catch (error) {
-    console.error('Migration error:', error);
-    return NextResponse.json({ 
-      success: false, 
-      error: String(error)
-    }, { status: 500 });
+    console.error(error);
+    process.exitCode = 1;
   }
 }
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

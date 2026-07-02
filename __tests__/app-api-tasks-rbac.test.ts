@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   taskUpdate: vi.fn(),
   taskDelete: vi.fn(),
   taskAggregate: vi.fn(),
+  taskFindFirst: vi.fn(),
 }));
 
 vi.mock("@/app/api/middleware/auth", () => ({ authorizeRequest: mocks.authorizeRequest }));
@@ -38,16 +39,16 @@ vi.mock("@/lib/prisma", () => ({
       update: mocks.taskUpdate,
       delete: mocks.taskDelete,
       aggregate: mocks.taskAggregate,
-      findUnique: vi.fn().mockResolvedValue({
-        id: "task-1",
-        projectId: "project-1",
-        status: "todo",
-        percentComplete: 0,
-      }),
+      findFirst: mocks.taskFindFirst,
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     },
     taskDependency: { findMany: vi.fn().mockResolvedValue([]) },
+  },
+}));
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    task: { findFirst: mocks.taskFindFirst },
   },
 }));
 vi.mock("@/lib/server/runtime-mode", () => ({
@@ -109,6 +110,12 @@ describe("tasks write — granular RBAC pilot", () => {
     vi.clearAllMocks();
     mocks.authorizeRequest.mockResolvedValue(authContext(EXEC, "EXEC") as never);
     mocks.taskAggregate.mockResolvedValue({ _max: { order: null } });
+    mocks.taskFindFirst.mockResolvedValue({
+      id: "task-1",
+      projectId: "project-1",
+      status: "todo",
+      percentComplete: 0,
+    });
     mocks.taskCreate.mockResolvedValue(createdTask);
     mocks.taskUpdate.mockResolvedValue(createdTask);
     mocks.taskDelete.mockResolvedValue(createdTask);

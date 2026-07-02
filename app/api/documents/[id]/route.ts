@@ -10,6 +10,8 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findDocumentTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,8 +34,19 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params;
-    const document = await prisma.document.findUnique({
-      where: { id },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Document not found");
+    }
+    // Tenant-scoping (аудит C2): Document — вложенный ресурс (без прямого workspaceId,
+    // только projectId→project.workspaceId), поэтому ограничиваем по воркспейсу
+    // родительского project (план 1.1, шаг 5: валидация принадлежности родителя).
+    // permission VIEW_TASKS проверяет право «смотреть задачи», но НЕ принадлежность
+    // чужому воркспейсу — без этого фильтра чужой UUID открывает документ любой
+    // организации (IDOR). findFirst (НЕ findUnique): workspaceId не входит в
+    // уникальный ключ Document, фильтр возможен только через relation-where.
+    const document = await prisma.document.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       select: {
         id: true,
         title: true,
@@ -89,15 +102,10 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
     const { id } = await params;
     const body = (await request.json()) as Record<string, unknown>;
 
-    const existingDocument = await prisma.document.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        projectId: true,
-        project: {
-          select: { id: true },
-        },
-      },
+    const existingDocument = await findDocumentTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+      project: { select: { id: true } },
     });
 
     if (!existingDocument || !existingDocument.project) {
@@ -201,15 +209,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
 
     const { id } = await params;
 
-    const existingDocument = await prisma.document.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        projectId: true,
-        project: {
-          select: { id: true },
-        },
-      },
+    const existingDocument = await findDocumentTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+      project: { select: { id: true } },
     });
 
     if (!existingDocument || !existingDocument.project) {

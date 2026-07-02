@@ -1,17 +1,11 @@
 /**
- * Admin API - Fix all tables (drop and recreate with FULL schema from Prisma)
+ * One-off admin task (former GET /api/admin/migrate-all)
+ * Run: npm run admin:migrate:all
  */
 
-import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { authorizeAdminRoute } from "../_utils";
 
-export async function GET(request: NextRequest) {
-  const authResult = await authorizeAdminRoute(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+async function main() {
   try {
     const results: string[] = [];
 
@@ -295,16 +289,22 @@ export async function GET(request: NextRequest) {
     await prisma.$executeRaw`CREATE INDEX IF NOT EXISTS "Workspace_organizationId_idx" ON "Workspace"("organizationId");`;
     results.push('Indexes created');
 
-    return NextResponse.json({ 
+    console.log(JSON.stringify({ 
       success: true, 
       message: 'All tables recreated with FULL schema ✅',
       tables: results
-    });
+    }, null, 2));
   } catch (error) {
-    console.error('Migration error:', error);
-    return NextResponse.json({ 
-      success: false, 
-      error: String(error)
-    }, { status: 500 });
+    console.error(error);
+    process.exitCode = 1;
   }
 }
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

@@ -11,6 +11,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { buildTaskDependencySummary } from "@/lib/tasks/dependency-insights";
 
 /**
@@ -36,9 +37,13 @@ export async function GET(
     }
 
     const { id } = await params;
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Task not found");
+    }
 
-    const task = await prisma.task.findUnique({
-      where: { id },
+    const task = await prisma.task.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       select: {
         id: true,
         projectId: true,

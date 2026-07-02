@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  findMaterialTenantScopedSelect,
+  findProjectTenantScoped,
+} from "@/lib/server/catalog-tenant-scoped";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
   databaseUnavailable,
@@ -25,11 +29,14 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const parsed = await validateBody(request, materialMovementSchema);
     if (isValidationError(parsed)) return parsed;
 
-    const material = await prisma.material.findUnique({
-      where: { id },
-      select: { id: true, currentStock: true },
+    const material = await findMaterialTenantScopedSelect(authResult.accessProfile, id, {
+      id: true,
+      currentStock: true,
     });
     if (!material) return notFound("Material not found");
+
+    const project = await findProjectTenantScoped(authResult.accessProfile, parsed.projectId);
+    if (!project) return notFound("Project not found");
 
     const stockDelta =
       parsed.type === "receipt" || parsed.type === "return"

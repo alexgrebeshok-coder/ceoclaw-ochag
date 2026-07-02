@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   })),
   prisma: {
     project: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     task: {
       findMany: vi.fn(),
@@ -54,11 +54,11 @@ describe("ask-project route (Wave F — runAgentExecution)", () => {
     vi.clearAllMocks();
     mocks.resolveActor.mockResolvedValue({
       type: "user",
-      userId: "user-1",
+      id: "user-1",
       workspaceId: "workspace-1",
     });
     mocks.requireUser.mockReturnValue(undefined);
-    mocks.prisma.project.findUnique.mockResolvedValue(null);
+    mocks.prisma.project.findFirst.mockResolvedValue(null);
     mocks.prisma.task.findMany.mockResolvedValue([]);
     mocks.prisma.risk.findMany.mockResolvedValue([]);
     mocks.runAgentExecution.mockResolvedValue({
@@ -100,7 +100,7 @@ describe("ask-project route (Wave F — runAgentExecution)", () => {
   });
 
   it("builds a project-aware prompt and executes via runAgentExecution", async () => {
-    mocks.prisma.project.findUnique.mockResolvedValue({
+    mocks.prisma.project.findFirst.mockResolvedValue({
       name: "Северная развязка",
       status: "active",
       budgetPlan: 1_000_000,
@@ -172,7 +172,7 @@ describe("ask-project route (Wave F — runAgentExecution)", () => {
   });
 
   it("falls back to the next provider on retryable errors", async () => {
-    mocks.prisma.project.findUnique.mockResolvedValue({
+    mocks.prisma.project.findFirst.mockResolvedValue({
       name: "Северная развязка",
       status: "active",
       budgetPlan: 1_000_000,

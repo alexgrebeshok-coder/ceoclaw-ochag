@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
+import { findEquipmentTenantScoped, findProjectTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { isValidationError, validateBody } from "@/lib/server/api-validation";
 import {
   databaseUnavailable,
@@ -25,11 +26,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const parsed = await validateBody(request, equipmentAssignmentSchema);
     if (isValidationError(parsed)) return parsed;
 
-    const equipment = await prisma.equipment.findUnique({
-      where: { id },
-      select: { id: true },
-    });
+    const equipment = await findEquipmentTenantScoped(authResult.accessProfile, id);
     if (!equipment) return notFound("Equipment not found");
+
+    const project = await findProjectTenantScoped(authResult.accessProfile, parsed.projectId);
+    if (!project) return notFound("Project not found");
 
     const assignment = await prisma.$transaction(async (tx) => {
       const created = await tx.equipmentAssignment.create({

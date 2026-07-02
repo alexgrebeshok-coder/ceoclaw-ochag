@@ -10,6 +10,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,9 +43,14 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId")?.trim() || null;
 
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return NextResponse.json([]);
+    }
+
     if (projectId) {
-      const project = await prisma.project.findUnique({
-        where: { id: projectId },
+      const project = await prisma.project.findFirst({
+        where: { id: projectId, workspaceId: { in: workspaces } },
         select: { id: true },
       });
 
@@ -56,6 +62,7 @@ export async function GET(request: NextRequest) {
     const documents = await prisma.document.findMany({
       where: {
         ...(projectId && { projectId }),
+        project: { workspaceId: { in: workspaces } },
       },
       select: {
         id: true,
@@ -116,8 +123,13 @@ export async function POST(request: NextRequest) {
       return badRequest("Missing required fields: title, projectId");
     }
 
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Project not found");
+    }
+
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, workspaceId: { in: workspaces } },
       select: { id: true },
     });
 

@@ -4,6 +4,8 @@ import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { databaseUnavailable, notFound, serverError } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findTaskTenantScoped } from "@/lib/server/catalog-tenant-scoped";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 /**
  * DELETE /api/tasks/[id]/dependencies/[dependencyId] — Remove dependency
@@ -28,12 +30,26 @@ export async function DELETE(
 
     const { id, dependencyId } = await params;
 
-    const dependency = await prisma.taskDependency.findUnique({
-      where: { id: dependencyId },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Task dependency not found");
+    }
+
+    const task = await findTaskTenantScoped(authResult.accessProfile, id, { id: true });
+    if (!task) {
+      return notFound("Task dependency not found");
+    }
+
+    const dependency = await prisma.taskDependency.findFirst({
+      where: {
+        id: dependencyId,
+        taskId: id,
+        task: { project: { workspaceId: { in: workspaces } } },
+      },
       select: { id: true, taskId: true },
     });
 
-    if (!dependency || dependency.taskId !== id) {
+    if (!dependency) {
       return notFound("Task dependency not found");
     }
 

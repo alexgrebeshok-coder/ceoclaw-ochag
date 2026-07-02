@@ -11,6 +11,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { expenseCategorySchema } from "@/lib/validators/expense";
 
 export async function GET(request: NextRequest) {
@@ -25,7 +26,17 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return NextResponse.json({ categories: [] });
+    }
+
     const categories = await prisma.expenseCategory.findMany({
+      where: {
+        expenses: {
+          some: { project: { workspaceId: { in: workspaces } } },
+        },
+      },
       include: {
         parent: {
           select: {

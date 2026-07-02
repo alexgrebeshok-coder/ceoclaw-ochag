@@ -14,6 +14,8 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import { findTaskTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 import { enrichTaskWithDependencyInsights } from "@/lib/tasks/dependency-insights";
 import { updateTaskSchema } from "@/lib/validators/task";
 
@@ -38,8 +40,19 @@ export async function GET(_request: NextRequest, { params }: RouteContext): Prom
     }
 
     const { id } = await params;
-    const task = await prisma.task.findUnique({
-      where: { id },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Task not found");
+    }
+    // Tenant-scoping (аудит C2): Task — вложенный ресурс (без прямого workspaceId,
+    // только projectId→project.workspaceId), поэтому ограничиваем по воркспейсу
+    // родительского project (план 1.1, шаг 4: валидация принадлежности родителя).
+    // permission VIEW_TASKS проверяет право «смотреть задачи», но НЕ принадлежность
+    // чужому воркспейсу — без этого фильтра чужой UUID открывает задачу любой
+    // организации (IDOR). findFirst (НЕ findUnique): workspaceId не входит в
+    // уникальный ключ Task, фильтр возможен только через relation-where.
+    const task = await prisma.task.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       include: {
         project: {
           select: { id: true, name: true, direction: true },
@@ -146,6 +159,22 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
     const { assigneeId, description, dueDate, order, priority, status, title } = parsed;
     const nextStatus = normalizeTaskStatus(status);
 
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Task not found");
+    }
+
+    // Tenant-scoping (Write-IDOR): findFirst перед мутацией — чужой UUID → 404, update не выполняется.
+    const scopedTask = await findTaskTenantScoped(authResult.accessProfile, id, {
+      id: true,
+      projectId: true,
+      status: true,
+      percentComplete: true,
+    });
+    if (!scopedTask) {
+      return notFound("Task not found");
+    }
+
     let currentTask:
       | {
           id: string;
@@ -153,19 +182,10 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
           status: string;
           percentComplete: number | null;
         }
-      | null = null;
+      | null = scopedTask;
     let orderUpdate: Record<string, unknown> = {};
     let statusProgressUpdate: Record<string, unknown> = {};
     if (nextStatus) {
-      currentTask = await prisma.task.findUnique({
-        where: { id },
-        select: { id: true, projectId: true, status: true, percentComplete: true },
-      });
-
-      if (!currentTask) {
-        return notFound("Task not found");
-      }
-
       if (currentTask.status !== nextStatus) {
         const maxOrder = await prisma.task.aggregate({
           where: {
@@ -269,6 +289,11 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext): P
 
         if (!runtime.databaseConfigured) {
       return databaseUnavailable(runtime.dataMode);
+    }
+
+    const scopedTask = await findTaskTenantScoped(authResult.accessProfile, id, { id: true });
+    if (!scopedTask) {
+      return notFound("Task not found");
     }
 
     // Audit ДО удаления — id ещё валиден (Фаза 2 §5.2.3).

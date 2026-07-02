@@ -9,6 +9,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,8 +42,16 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params;
-    const risk = await prisma.risk.findUnique({
-      where: { id },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Risk not found");
+    }
+    // Tenant-scoping (аудит C2): Risk — вложенный ресурс (без прямого workspaceId),
+    // поэтому ограничиваем по воркспейсу родительского project (план 1.1, шаг 2:
+    // валидация принадлежности родителя). Иначе чужой UUID открывает риск любой
+    // организации (IDOR).
+    const risk = await prisma.risk.findFirst({
+      where: { id, project: { workspaceId: { in: workspaces } } },
       select: {
         id: true,
         title: true,
