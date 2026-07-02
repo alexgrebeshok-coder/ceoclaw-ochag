@@ -2,20 +2,32 @@
 
 import { useCallback, useMemo } from "react";
 import useSWR from "swr";
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import { getDemoBudgetData, getDemoProjectsFinanceResponse } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
 import type { BudgetData, ProjectBudget } from "@/lib/types/analytics";
+import { projectsFinanceResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 
-interface ProjectsAPIResponse {
-  projects: ProjectBudget[];
-  pagination?: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-    hasMore: boolean;
-  };
+type ProjectsFinanceResponse = z.infer<typeof projectsFinanceResponseSchema>;
+
+const fetchBudgetProjects = createApiFetcher(projectsFinanceResponseSchema);
+
+function readFinanceProjects(data: ProjectsFinanceResponse | undefined): ProjectBudget[] {
+  if (!data?.projects) {
+    return [];
+  }
+
+  return data.projects.flatMap((project) => {
+    if (typeof project.id !== "string" || typeof project.name !== "string") {
+      return [];
+    }
+
+    const budgetPlan = typeof project.budgetPlan === "number" ? project.budgetPlan : 0;
+    const budgetFact = typeof project.budgetFact === "number" ? project.budgetFact : 0;
+
+    return [{ id: project.id, name: project.name, budgetPlan, budgetFact }];
+  });
 }
 
 /**
@@ -24,9 +36,9 @@ interface ProjectsAPIResponse {
  */
 export function useBudgetData() {
   const isDemoWorkspace = useDemoWorkspaceMode();
-  const { data, error, isLoading, mutate } = useSWR<ProjectsAPIResponse>(
+  const { data, error, isLoading, mutate } = useSWR<ProjectsFinanceResponse>(
     isDemoWorkspace ? null : "/api/projects?limit=50",
-    (url) => api.get<ProjectsAPIResponse>(url),
+    fetchBudgetProjects,
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
@@ -39,9 +51,9 @@ export function useBudgetData() {
       return demoBudgetData;
     }
 
-    if (!data?.projects) return [];
+    if (!data) return [];
 
-    return data.projects
+    return readFinanceProjects(data)
       .filter((project) => project.budgetPlan > 0) // Only include projects with budget
       .map((project) => {
         const planned = project.budgetPlan;

@@ -3,12 +3,29 @@
 import { useCallback, useMemo } from "react";
 import useSWR from "swr";
 
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import type { ApiTeamMember } from "@/lib/client/normalizers";
 import { getDemoApiTeam } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
+import { teamListResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 
-const fetchTeam = (url: string) => api.get<{ team: ApiTeamMember[] }>(url);
+type TeamListResponse = z.infer<typeof teamListResponseSchema>;
+
+const fetchTeam = createApiFetcher(teamListResponseSchema);
+
+function coerceTeamMember(member: TeamListResponse["team"][number]): ApiTeamMember {
+  const extra: Record<string, unknown> = { ...member };
+
+  return {
+    id: member.id,
+    name: member.name,
+    role: member.role,
+    capacity: member.capacity,
+    capacityUsed: typeof extra.capacityUsed === "number" ? extra.capacityUsed : undefined,
+    projects: Array.isArray(extra.projects) ? extra.projects : undefined,
+  };
+}
 
 export interface TeamCapacityRow {
   memberName: string;
@@ -27,7 +44,7 @@ export interface TeamCapacityTotals {
 
 export function useTeamCapacity() {
   const isDemoWorkspace = useDemoWorkspaceMode();
-  const { data, error, isLoading, mutate } = useSWR<{ team: ApiTeamMember[] }>(
+  const { data, error, isLoading, mutate } = useSWR<TeamListResponse>(
     isDemoWorkspace ? null : "/api/team",
     fetchTeam,
     {
@@ -37,7 +54,10 @@ export function useTeamCapacity() {
   );
 
   const demoTeam = useMemo(() => getDemoApiTeam(), []);
-  const team = useMemo(() => (isDemoWorkspace ? demoTeam : data?.team ?? []), [data?.team, demoTeam, isDemoWorkspace]);
+  const team = useMemo(
+    () => (isDemoWorkspace ? demoTeam : data?.team.map(coerceTeamMember) ?? []),
+    [data?.team, demoTeam, isDemoWorkspace]
+  );
 
   const totals = useMemo<TeamCapacityTotals>(() => {
     const totalCapacity = team.reduce((sum, member) => sum + (member.capacity ?? 0), 0);

@@ -6,7 +6,10 @@ import useSWR from "swr";
 import { api, isAuthApiError } from "@/lib/client/api-error";
 import { getDemoAnalyticsOverview } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
-import type { AnalyticsOverviewResponse } from "@/lib/types/analytics";
+import { analyticsOverviewResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
+
+type AnalyticsOverviewResponse = z.infer<typeof analyticsOverviewResponseSchema>;
 
 const emptyOverview: AnalyticsOverviewResponse = {
   summary: {
@@ -35,7 +38,7 @@ const emptyOverview: AnalyticsOverviewResponse = {
 
 const fetchOverview = async (url: string) => {
   try {
-    return await api.get<AnalyticsOverviewResponse>(url);
+    return await api.get(url, analyticsOverviewResponseSchema);
   } catch (error) {
     if (isAuthApiError(error)) {
       return emptyOverview;

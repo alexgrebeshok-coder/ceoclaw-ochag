@@ -2,30 +2,16 @@
 
 import { useCallback, useMemo } from "react";
 import useSWR from "swr";
-import { api } from "@/lib/client/api-error";
+import { createApiFetcher } from "@/lib/client/api-error";
 import { getDemoApiProjects } from "@/lib/demo/workspace-data";
 import { useDemoWorkspaceMode } from "@/lib/demo/use-demo-workspace";
 import type { ProjectTimeline } from "@/lib/types/timeline";
+import { projectsApiResponseSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 
-interface ProjectAPIResponse {
-  id: string;
-  name: string;
-  status: string;
-  start: string;
-  end: string;
-  progress: number;
-}
+type ProjectsAPIResponse = z.infer<typeof projectsApiResponseSchema>;
 
-interface ProjectsAPIResponse {
-  projects: ProjectAPIResponse[];
-  pagination?: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-    hasMore: boolean;
-  };
-}
+const fetchProjects = createApiFetcher(projectsApiResponseSchema);
 
 /**
  * Map API status to timeline status
@@ -55,7 +41,7 @@ export function useTimelineData() {
   const isDemoWorkspace = useDemoWorkspaceMode();
   const { data, error, isLoading, mutate } = useSWR<ProjectsAPIResponse>(
     isDemoWorkspace ? null : "/api/projects?limit=50",
-    (url) => api.get<ProjectsAPIResponse>(url),
+    fetchProjects,
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
