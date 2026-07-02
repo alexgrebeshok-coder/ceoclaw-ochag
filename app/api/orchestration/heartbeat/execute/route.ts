@@ -7,13 +7,38 @@
  * AI execution infrastructure (agent-executor, cost-tracker, etc.)
  */
 import { NextRequest, NextResponse } from "next/server";
+
+import { authorizeRequest } from "@/app/api/middleware/auth";
 import { getErrorMessage } from "@/lib/orchestration/error-utils";
 import { executeHeartbeatRun } from "@/lib/orchestration/heartbeat-executor";
+import { jsonError } from "@/lib/server/api-utils";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    // Internal endpoint — validate by checking for required fields
-    // In production, add a shared secret between daemon and app
+    const cronSecret = process.env.CRON_SECRET;
+    const isProduction = process.env.NODE_ENV === "production";
+
+    if (isProduction && !cronSecret) {
+      return jsonError(
+        500,
+        "AUTH_NOT_CONFIGURED",
+        "CRON_SECRET environment variable is required in production"
+      );
+    }
+
+    const authResult = await authorizeRequest(req, {
+      apiKey: cronSecret,
+      permission: "RUN_SCHEDULED_DIGESTS",
+      requireApiKey: true,
+      workspaceId: "executive",
+    });
+    if (authResult instanceof NextResponse) {
+      return authResult;
+    }
+
     const body = await req.json();
     const { runId, agentId, workspaceId, wakeupRequestId, task } = body;
 
