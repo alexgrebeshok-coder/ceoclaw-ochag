@@ -16,6 +16,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { updateProjectSchema } from "@/lib/validators/project";
 
 export const runtime = "nodejs";
@@ -87,8 +88,14 @@ export async function GET(_request: NextRequest, { params }: RouteContext): Prom
     }
 
     const { id } = await params;
-    const project = await prisma.project.findUnique({
-      where: { id },
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Project not found");
+    }
+    // Tenant-scoping (аудит C2): ограничиваем активным воркспейсом актора —
+    // иначе чужой UUID открывает проект любой организации (IDOR).
+    const project = await prisma.project.findFirst({
+      where: { id, workspaceId: { in: workspaces } },
       include: {
         tasks: {
           include: {
