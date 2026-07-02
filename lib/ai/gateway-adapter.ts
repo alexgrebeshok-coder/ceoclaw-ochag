@@ -2,15 +2,82 @@ import { createMockAIAdapter } from "@/lib/ai/mock-adapter";
 import type {
   AIAdapter,
   AIApplyProposalInput,
+  AIContextRef,
   AIRunInput,
   AIRunRecord,
+  AIRunStatus,
 } from "@/lib/ai/types";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import { logger } from "@/lib/logger";
+import {
+  aiRunRecordSchema,
+  apiErrorPayloadSchema,
+} from "@/lib/validators/client-api-responses";
 
 const API_ROOT = "/api/ai";
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 20 * 1000;
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
+
+function isAIRunStatus(value: string): value is AIRunStatus {
+  return (
+    value === "queued" ||
+    value === "running" ||
+    value === "needs_approval" ||
+    value === "done" ||
+    value === "failed"
+  );
+}
+
+function readContextRef(value: unknown): AIContextRef {
+  if (!value || typeof value !== "object") {
+    return {
+      type: "portfolio",
+      pathname: "/",
+      title: "Portfolio",
+      subtitle: "",
+    };
+  }
+
+  const candidate = value as Record<string, unknown>;
+  const type =
+    candidate.type === "project" || candidate.type === "portfolio" || candidate.type === "agent"
+      ? candidate.type
+      : "portfolio";
+
+  return {
+    type,
+    pathname: typeof candidate.pathname === "string" ? candidate.pathname : "/",
+    title: typeof candidate.title === "string" ? candidate.title : "Portfolio",
+    subtitle: typeof candidate.subtitle === "string" ? candidate.subtitle : "",
+    ...(typeof candidate.projectId === "string" ? { projectId: candidate.projectId } : {}),
+  };
+}
+
+function toAIRunRecord(value: {
+  id: string;
+  status: string;
+  prompt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  errorMessage?: string | null;
+  [key: string]: unknown;
+}): AIRunRecord {
+  return {
+    id: value.id,
+    agentId: typeof value.agentId === "string" ? value.agentId : "",
+    title: typeof value.title === "string" ? value.title : "",
+    prompt: typeof value.prompt === "string" ? value.prompt : "",
+    status: isAIRunStatus(value.status) ? value.status : "failed",
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date().toISOString(),
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date().toISOString(),
+    context: readContextRef(value.context),
+    ...(typeof value.sessionId === "string" ? { sessionId: value.sessionId } : {}),
+    ...(typeof value.quickActionId === "string" ? { quickActionId: value.quickActionId } : {}),
+    ...(value.result !== undefined ? { result: value.result as AIRunRecord["result"] } : {}),
+    ...(typeof value.errorMessage === "string" ? { errorMessage: value.errorMessage } : {}),
+  };
+}
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,9 +120,15 @@ async function fetchWithRetry(url: string, init?: RequestInit, retries = 3, exte
 
       let errorMessage = `AI gateway request failed: ${response.status}`;
       try {
-        const payload = (await response.json()) as { error?: string };
-        if (typeof payload.error === "string" && payload.error.trim().length) {
-          errorMessage = payload.error;
+        const raw = await response.json();
+        const parsed = apiErrorPayloadSchema.safeParse(raw);
+        if (parsed.success) {
+          const error = parsed.data.error;
+          if (typeof error === "string" && error.trim().length) {
+            errorMessage = error;
+          } else if (error && typeof error === "object" && error.message?.trim()) {
+            errorMessage = error.message;
+          }
         }
       } catch {
         // ignore malformed json
@@ -85,7 +158,11 @@ async function fetchWithRetry(url: string, init?: RequestInit, retries = 3, exte
   throw lastError ?? new Error("AI gateway request failed after retries.");
 }
 
-async function request<T>(path: string, init?: RequestInit, signal?: AbortSignal) {
+async function request(
+  path: string,
+  init?: RequestInit,
+  signal?: AbortSignal
+): Promise<AIRunRecord> {
   const response = await fetchWithRetry(`${API_ROOT}${path}`, {
     ...init,
     headers: {
@@ -94,7 +171,12 @@ async function request<T>(path: string, init?: RequestInit, signal?: AbortSignal
     },
   }, 3, signal);
 
-  return (await response.json()) as T;
+  const parsed = await parseApiResponse(response, aiRunRecordSchema, {
+    errorMessage: "AI gateway request failed.",
+    invalidShapeMessage: "Invalid AI gateway response.",
+  });
+
+  return toAIRunRecord(parsed);
 }
 
 export function createGatewayAIAdapter(): AIAdapter {
@@ -108,7 +190,7 @@ export function createGatewayAIAdapter(): AIAdapter {
       logger.debug("GatewayAdapter runAgent called", { prompt: input.prompt?.substring(0, 50) });
       try {
         const { signal, ...restInput } = input;
-        const run = await request<AIRunRecord>("/runs", {
+        const run = await request("/runs", {
           method: "POST",
           body: JSON.stringify(restInput),
         }, signal);
@@ -142,7 +224,7 @@ export function createGatewayAIAdapter(): AIAdapter {
       }
 
       try {
-        return await request<AIRunRecord>(`/runs/${runId}`);
+        return await request(`/runs/${runId}`);
       } catch (error) {
         throw new Error(normalizeErrorMessage(error));
       }
@@ -153,7 +235,7 @@ export function createGatewayAIAdapter(): AIAdapter {
       }
 
       try {
-        return await request<AIRunRecord>(
+        return await request(
           `/runs/${input.runId}/proposals/${input.proposalId}/apply`,
           {
             method: "POST",

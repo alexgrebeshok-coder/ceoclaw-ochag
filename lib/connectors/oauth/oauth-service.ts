@@ -4,6 +4,8 @@
  */
 
 import { prisma } from "@/lib/db";
+import { parseJsonValue } from "@/lib/client/parse-api-response";
+import { oauthTokenResponseSchema } from "@/lib/validators/client-api-responses";
 import {
   decryptConnectorToken,
   encryptConnectorToken,
@@ -97,7 +99,10 @@ export async function exchangeCodeForTokens(
     );
   }
 
-  return res.json() as Promise<TokenResponse>;
+  const raw: unknown = await res.json();
+  return parseJsonValue(raw, oauthTokenResponseSchema, {
+    invalidShapeMessage: "Invalid OAuth token response.",
+  });
 }
 
 // ─── Token refresh ─────────────────────────────────────────────────────
@@ -147,7 +152,9 @@ export async function refreshAccessToken(
     throw new Error(`Token refresh failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
-  const tokens = (await res.json()) as TokenResponse;
+  const tokens = parseJsonValue(await res.json(), oauthTokenResponseSchema, {
+    invalidShapeMessage: "Invalid OAuth token refresh response.",
+  });
 
   const expiresAt = tokens.expires_in
     ? new Date(Date.now() + tokens.expires_in * 1000)

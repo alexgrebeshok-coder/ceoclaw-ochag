@@ -5,14 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { HardDrive, Check, X, Loader2 } from "lucide-react";
 
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { yandexStatusResponseSchema } from "@/lib/validators/client-api-responses";
+
 interface YandexDiskInfo {
   used_space: number;
   total_space: number;
-}
-
-interface YandexStatusResponse {
-  connected: boolean;
-  accountEmail?: string | null;
 }
 
 export function YandexIntegration() {
@@ -50,7 +48,10 @@ export function YandexIntegration() {
         return;
       }
 
-      const data = (await response.json()) as YandexStatusResponse;
+      const data = await parseApiResponse(response, yandexStatusResponseSchema, {
+        errorMessage: "Failed to load Yandex status.",
+        invalidShapeMessage: "Invalid Yandex status response.",
+      });
       setConnected(Boolean(data.connected));
       if (data.connected) {
         await fetchDiskInfo(signal);

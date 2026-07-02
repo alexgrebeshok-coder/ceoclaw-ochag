@@ -21,6 +21,14 @@ import type {
 } from "@/lib/ai/chat-config";
 import { getConversationId } from "@/lib/ai/chat-config";
 import type { AIConfidenceSummary, AIEvidenceFact } from "@/lib/ai/types";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import {
+  aiChatGetResponseSchema,
+  aiProviderRegistryEntrySchema,
+  aiSettingsResponseSchema,
+  apiErrorPayloadSchema,
+} from "@/lib/validators/client-api-responses";
+import { z } from "zod";
 
 type ConversationKey = string;
 
@@ -80,16 +88,6 @@ interface AIContextValue {
   usageSummary: AIWorkspaceUsageSummary;
 }
 
-interface AISettingsResponse {
-  providers?: AIProviderRegistryEntry[];
-  settings?: AIUserChatSettings;
-  usage?: AIWorkspaceUsageSummary;
-}
-
-interface AIChatGetResponse {
-  conversation?: AIStoredConversation | null;
-}
-
 interface AIStreamDonePayload {
   conversation?: AIStoredConversation;
   model?: string;
@@ -112,6 +110,23 @@ function toClientConversationMessage(message: AIStoredConversationMessage): Clie
   return {
     ...message,
   };
+}
+
+function readProviderRegistry(value: unknown): AIProviderRegistryEntry[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const parsed = z.array(aiProviderRegistryEntrySchema).safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+
+function readStoredConversation(value: unknown): AIStoredConversation | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  return value as AIStoredConversation;
 }
 
 function toClientConversation(
@@ -237,15 +252,14 @@ export function AIContextProvider({ children }: { children: ReactNode }) {
   const hydrateSettings = useCallback(async () => {
     try {
       const response = await fetch("/api/ai/settings");
-      if (!response.ok) {
-        throw new Error("Failed to load AI settings.");
-      }
-
-      const payload = (await response.json()) as AISettingsResponse;
-      setProviderRegistry(payload.providers ?? []);
-      setSettings(payload.settings ?? null);
+      const payload = await parseApiResponse(response, aiSettingsResponseSchema, {
+          errorMessage: "Failed to load AI settings.",
+          invalidShapeMessage: "Invalid AI settings response.",
+        });
+      setProviderRegistry(readProviderRegistry(payload.providers));
+      setSettings((payload.settings ?? null) as AIUserChatSettings | null);
       if (payload.usage) {
-        setUsageSummary(payload.usage);
+        setUsageSummary(payload.usage as unknown as AIWorkspaceUsageSummary);
       }
     } catch (error) {
       toast.error(
@@ -285,15 +299,14 @@ export function AIContextProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(input),
         });
 
-        if (!response.ok) {
-          throw new Error("Failed to save AI settings.");
-        }
-
-        const payload = (await response.json()) as AISettingsResponse;
-        setProviderRegistry(payload.providers ?? []);
-        setSettings(payload.settings ?? null);
+        const payload = await parseApiResponse(response, aiSettingsResponseSchema, {
+            errorMessage: "Failed to save AI settings.",
+            invalidShapeMessage: "Invalid AI settings response.",
+          });
+        setProviderRegistry(readProviderRegistry(payload.providers));
+        setSettings((payload.settings ?? null) as AIUserChatSettings | null);
         if (payload.usage) {
-          setUsageSummary(payload.usage);
+          setUsageSummary(payload.usage as unknown as AIWorkspaceUsageSummary);
         }
       } catch (error) {
         toast.error(
@@ -332,14 +345,16 @@ export function AIContextProvider({ children }: { children: ReactNode }) {
         }
 
         const response = await fetch(`/api/ai/chat?${params.toString()}`);
-        if (!response.ok) {
-          throw new Error("Failed to load AI conversation.");
-        }
-
-        const payload = (await response.json()) as AIChatGetResponse;
+        const payload = await parseApiResponse(response, aiChatGetResponseSchema, {
+            errorMessage: "Failed to load AI conversation.",
+            invalidShapeMessage: "Invalid AI conversation response.",
+          });
         setConversationMap((current) => ({
           ...current,
-          [conversationId]: toClientConversation(nextTarget, payload.conversation),
+          [conversationId]: toClientConversation(
+            nextTarget,
+            readStoredConversation(payload.conversation)
+          ),
         }));
       } catch (error) {
         toast.error(
@@ -418,8 +433,18 @@ export function AIContextProvider({ children }: { children: ReactNode }) {
         });
 
         if (!response.ok) {
-          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(payload?.error ?? "Failed to send AI message.");
+          const raw = await response.json().catch(() => ({}));
+          const parsed = apiErrorPayloadSchema.safeParse(raw);
+          if (parsed.success) {
+            const error = parsed.data.error;
+            if (typeof error === "string" && error.trim()) {
+              throw new Error(error);
+            }
+            if (error && typeof error === "object" && error.message?.trim()) {
+              throw new Error(error.message);
+            }
+          }
+          throw new Error("Failed to send AI message.");
         }
 
         await streamChatResponse(response, {
