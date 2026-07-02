@@ -168,3 +168,29 @@ export function translateSyncStatus(status: string) {
       return status;
   }
 }
+
+export type ExceptionInboxFetchResult =
+  | { ok: true; inbox: ExceptionInboxResult }
+  | { ok: false; message: string };
+
+export async function fetchExceptionInbox(
+  limit = 24
+): Promise<ExceptionInboxFetchResult> {
+  try {
+    const response = await fetch(`/api/command-center/exceptions?limit=${limit}`, {
+      cache: "no-store",
+    });
+    const payload = await response.json();
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: payload?.error?.message ?? "Не удалось обновить exception inbox.",
+      };
+    }
+
+    return { ok: true, inbox: payload as ExceptionInboxResult };
+  } catch {
+    return { ok: false, message: "Не удалось обновить exception inbox." };
+  }
+}

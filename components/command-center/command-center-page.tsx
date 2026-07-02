@@ -25,6 +25,7 @@ import type { WorkReportMemberOption } from "@/lib/work-reports/types";
 import { CommandCenterExceptionCard } from "./command-center-exception-card";
 import {
   expectedEndpoints,
+  fetchExceptionInbox,
   formatSyncLabel,
   formatTimestamp,
   translateSyncStatus,
@@ -50,16 +51,13 @@ export function CommandCenterPage({
   const runtimeBadge = getOperatorTruthBadge(runtimeTruth);
 
   const loadInbox = async () => {
-    const response = await fetch("/api/command-center/exceptions?limit=24", {
-      cache: "no-store",
-    });
-    const payload = await response.json();
-
-    if (!response.ok) {
-      throw new Error(payload?.error?.message ?? "Не удалось обновить exception inbox.");
+    const result = await fetchExceptionInbox(24);
+    if (!result.ok) {
+      return result;
     }
 
-    setInbox(payload as ExceptionInboxResult);
+    setInbox(result.inbox);
+    return result;
   };
 
   const syncInbox = async () => {
@@ -110,16 +108,16 @@ export function CommandCenterPage({
       const payload = await response.json();
 
       if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось обновить escalation item.");
+        setError(payload?.error?.message ?? "Не удалось обновить escalation item.");
+        return;
       }
 
-      await loadInbox();
-    } catch (updateError) {
-      setError(
-        updateError instanceof Error
-          ? updateError.message
-          : "Не удалось обновить escalation item."
-      );
+      const refreshed = await loadInbox();
+      if (!refreshed.ok) {
+        setError(refreshed.message);
+      }
+    } catch {
+      setError("Не удалось обновить escalation item.");
     } finally {
       setSavingId(null);
     }
