@@ -11,6 +11,7 @@ import {
   parseDateInput,
   serverError,
 } from "@/lib/server/api-utils";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
 
 export const runtime = "nodejs";
@@ -39,9 +40,23 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100);
     const skip = (page - 1) * limit;
 
+    // Tenant-scoping (аудит C2): milestone — вложенный ресурс (projectId→
+    // project.workspaceId). До фикса findUnique({where:{id:projectId}}) без фильтра +
+    // findMany без project.workspaceId-фильтра → чужой UUID ИЛИ no-projectId
+    // отдавали milestones чужой организации (главный IDOR — no-projectId списывал
+    // milestones всех tenant'ов). findFirst (НЕ findUnique): workspaceId не входит
+    // в уникальный ключ Project. findMany/count ограничены project.workspaceId.in.
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return NextResponse.json({
+        milestones: [],
+        pagination: { page, limit, total: 0, hasMore: false },
+      });
+    }
+
     if (projectId) {
-      const project = await prisma.project.findUnique({
-        where: { id: projectId },
+      const project = await prisma.project.findFirst({
+        where: { id: projectId, workspaceId: { in: workspaces } },
         select: { id: true },
       });
 
@@ -52,6 +67,7 @@ export async function GET(request: NextRequest) {
 
     const where = {
       ...(projectId && { projectId }),
+      project: { workspaceId: { in: workspaces } },
     };
 
     const [milestones, total] = await Promise.all([
