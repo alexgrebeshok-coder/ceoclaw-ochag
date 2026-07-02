@@ -22,7 +22,7 @@ const eslintConfig = [
       "no-console": ["warn", { allow: ["warn", "error"] }],
       "react/jsx-key": "error",
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
+      "react-hooks/exhaustive-deps": "error",
     },
   },
 

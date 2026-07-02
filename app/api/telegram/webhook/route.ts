@@ -63,6 +63,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (webhookSecret) {
+    const secret = req.headers.get("x-telegram-bot-api-secret-token");
+    if (secret !== webhookSecret) {
+      logger.warn("Telegram webhook rejected: invalid secret token");
+      return NextResponse.json({ ok: false }, { status: 403 });
+    }
+  }
+
   try {
     const body = await req.json();
     bot.processUpdate(body);
