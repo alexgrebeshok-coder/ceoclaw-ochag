@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveActor, requireUser } from "@/lib/orchestration/actor";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
+import type { AccessProfile } from "@/lib/auth/access-profile";
 import { logger } from "@/lib/logger";
 import { runAgentExecution } from "@/lib/ai/agent-executor";
 import { getRouter } from "@/lib/ai/providers";
@@ -136,15 +138,22 @@ export async function POST(req: NextRequest) {
   const actor = await resolveActor(req);
   requireUser(actor);
 
-  const { projectId, question, workspaceId } = await req.json();
+  const { projectId, question } = await req.json();
 
   if (!projectId || !question) {
     return NextResponse.json({ error: "projectId and question required" }, { status: 400 });
   }
 
+  const profile: AccessProfile = {
+    organizationSlug: "ceoclaw-demo",
+    userId: actor.id,
+    name: "User",
+    role: "PM",
+    workspaceId: actor.workspaceId,
+  };
+
   try {
-    // 1. Gather project context
-    const context = await buildProjectContext(projectId);
+    const context = await buildProjectContext(projectId, profile);
 
     if (!context.project) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
@@ -159,7 +168,7 @@ export async function POST(req: NextRequest) {
     const result = await runAskProjectWithFallback(
       systemPrompt,
       question,
-      workspaceId ?? "default"
+      actor.workspaceId ?? "default"
     );
 
     return NextResponse.json({
@@ -218,9 +227,23 @@ interface ProjectContext {
   };
 }
 
-async function buildProjectContext(projectId: string): Promise<ProjectContext> {
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
+async function buildProjectContext(
+  projectId: string,
+  profile: AccessProfile
+): Promise<ProjectContext> {
+  const workspaces = await accessibleWorkspaceIds(profile);
+  const emptyCtx: ProjectContext = {
+    project: null,
+    tasks: [],
+    risks: [],
+    members: [],
+    recentActivity: [],
+    evm: { cpi: null, spi: null, percentComplete: 0 },
+  };
+  if (workspaces.length === 0) return emptyCtx;
+
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, workspaceId: { in: workspaces } },
     select: {
       name: true,
       status: true,
@@ -232,7 +255,6 @@ async function buildProjectContext(projectId: string): Promise<ProjectContext> {
     },
   });
 
-  const emptyCtx: ProjectContext = { project: null, tasks: [], risks: [], members: [], recentActivity: [], evm: { cpi: null, spi: null, percentComplete: 0 } };
   if (!project) return emptyCtx;
 
   const [tasks, risks] = await Promise.all([
