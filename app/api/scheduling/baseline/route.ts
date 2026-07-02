@@ -16,6 +16,7 @@ import {
   serverError,
 } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { findProjectTenantScoped } from "@/lib/server/catalog-tenant-scoped";
 
 export async function POST(request: NextRequest) {
   const authResult = await authorizeRequest(request, {
@@ -43,10 +44,7 @@ export async function POST(request: NextRequest) {
       return badRequest("baselineNumber must be between 0 and 10");
     }
 
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true },
-    });
+    const project = await findProjectTenantScoped(authResult.accessProfile, projectId);
 
     if (!project) {
       return notFound("Project not found");
