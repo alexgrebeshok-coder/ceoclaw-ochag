@@ -1,15 +1,43 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 
-const YANDEX_CLIENT_ID = process.env.YANDEX_CLIENT_ID;
-const REDIRECT_URI = process.env.YANDEX_REDIRECT_URI;
+import { authorizeRequest } from "@/app/api/middleware/auth";
+import {
+  buildYandexAuthorizeUrl,
+  generateCodeChallenge,
+  generateCodeVerifier,
+  generateOAuthState,
+  getYandexRedirectUri,
+  setYandexOAuthCookies,
+} from "@/lib/connectors/yandex-oauth";
 
-export async function GET() {
-  const authUrl = new URL('https://oauth.yandex.com/authorize');
-  
-  authUrl.searchParams.set('response_type', 'code');
-  authUrl.searchParams.set('client_id', YANDEX_CLIENT_ID || '');
-  authUrl.searchParams.set('redirect_uri', REDIRECT_URI || '');
-  authUrl.searchParams.set('scope', 'cloud_api:disk.app_folder cloud_api:disk.info login:info login:email');
-  
-  return NextResponse.redirect(authUrl.toString());
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  const authResult = await authorizeRequest(request, { requireSession: true });
+  if (authResult instanceof NextResponse) {
+    return authResult;
+  }
+
+  const clientId = process.env.YANDEX_CLIENT_ID;
+  if (!clientId) {
+    return NextResponse.json({ error: "Yandex OAuth is not configured" }, { status: 503 });
+  }
+
+  const { accessProfile } = authResult;
+  const workspaceId = accessProfile.workspaceId ?? "executive";
+  const state = generateOAuthState();
+  const codeVerifier = generateCodeVerifier();
+  const codeChallenge = generateCodeChallenge(codeVerifier);
+  const redirectUri = getYandexRedirectUri();
+
+  const authUrl = buildYandexAuthorizeUrl({
+    state,
+    codeChallenge,
+    redirectUri,
+    clientId,
+  });
+
+  const response = NextResponse.redirect(authUrl);
+  setYandexOAuthCookies(response, { state, codeVerifier, workspaceId });
+  return response;
 }

@@ -1,73 +1,104 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { HardDrive, Check, X, Loader2 } from 'lucide-react';
+import { useState, useEffect, useCallback } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { HardDrive, Check, X, Loader2 } from "lucide-react";
 
 interface YandexDiskInfo {
   used_space: number;
   total_space: number;
 }
 
+interface YandexStatusResponse {
+  connected: boolean;
+  accountEmail?: string | null;
+}
+
 export function YandexIntegration() {
   const [connected, setConnected] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [diskInfo, setDiskInfo] = useState<YandexDiskInfo | null>(null);
 
-  useEffect(() => {
-    // Check if Yandex is connected
-    const token = localStorage.getItem('yandex_access_token');
-    if (token) {
-      setConnected(true);
-      fetchDiskInfo(token);
-    }
-    
-    // Check for OAuth callback
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('yandex_connected') === 'true') {
-      const accessToken = params.get('access_token');
-      const refreshToken = params.get('refresh_token');
-      const expiresIn = params.get('expires_in');
-      
-      if (accessToken && refreshToken) {
-        localStorage.setItem('yandex_access_token', accessToken);
-        localStorage.setItem('yandex_refresh_token', refreshToken);
-        localStorage.setItem('yandex_expires_in', expiresIn || '31536000');
-        setConnected(true);
-        fetchDiskInfo(accessToken);
-        
-        // Clear URL params
-        window.history.replaceState({}, '', '/settings');
-      }
-    }
-  }, []);
-
-  const fetchDiskInfo = async (token: string) => {
+  const fetchDiskInfo = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const response = await fetch('/api/disk/info', {
-        headers: { 'Authorization': `OAuth ${token}` }
-      });
+      const response = await fetch("/api/disk/info", { signal });
+      if (!response.ok) {
+        setDiskInfo(null);
+        return;
+      }
       const data: YandexDiskInfo = await response.json();
       setDiskInfo(data);
     } catch (error) {
-      console.error('Failed to fetch disk info:', error);
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+      console.error("Failed to fetch disk info:", error);
+      setDiskInfo(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  const refreshStatus = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/auth/yandex/status", { signal });
+      if (!response.ok) {
+        setConnected(false);
+        setDiskInfo(null);
+        return;
+      }
+
+      const data = (await response.json()) as YandexStatusResponse;
+      setConnected(Boolean(data.connected));
+      if (data.connected) {
+        await fetchDiskInfo(signal);
+      } else {
+        setDiskInfo(null);
+        setLoading(false);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+      console.error("Failed to load Yandex status:", error);
+      setConnected(false);
+      setDiskInfo(null);
+      setLoading(false);
+    }
+  }, [fetchDiskInfo]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshStatus(controller.signal);
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("yandex_connected") === "true") {
+      window.history.replaceState({}, "", "/settings");
+    }
+
+    return () => controller.abort();
+  }, [refreshStatus]);
 
   const handleConnect = () => {
-    window.location.href = '/api/auth/yandex';
+    window.location.href = "/api/auth/yandex";
   };
 
-  const handleDisconnect = () => {
-    localStorage.removeItem('yandex_access_token');
-    localStorage.removeItem('yandex_refresh_token');
-    localStorage.removeItem('yandex_expires_in');
-    setConnected(false);
-    setDiskInfo(null);
+  const handleDisconnect = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/auth/yandex/disconnect", { method: "POST" });
+      if (!response.ok) {
+        throw new Error("Failed to disconnect Yandex Disk");
+      }
+      setConnected(false);
+      setDiskInfo(null);
+    } catch (error) {
+      console.error("Failed to disconnect Yandex Disk:", error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const formatBytes = (bytes: number) => {
@@ -93,7 +124,7 @@ export function YandexIntegration() {
               <Check className="h-4 w-4" />
               <span className="font-medium">Подключено</span>
             </div>
-            
+
             {loading ? (
               <div className="flex items-center gap-2 text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -103,17 +134,21 @@ export function YandexIntegration() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Использовано:</span>
-                  <span>{formatBytes(diskInfo.used_space)} / {formatBytes(diskInfo.total_space)}</span>
+                  <span>
+                    {formatBytes(diskInfo.used_space)} / {formatBytes(diskInfo.total_space)}
+                  </span>
                 </div>
                 <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                  <div 
-                    className="bg-blue-500 h-2 rounded-full" 
-                    style={{ width: `${(diskInfo.used_space / diskInfo.total_space) * 100}%` }}
+                  <div
+                    className="bg-blue-500 h-2 rounded-full"
+                    style={{
+                      width: `${(diskInfo.used_space / diskInfo.total_space) * 100}%`,
+                    }}
                   />
                 </div>
               </div>
             ) : null}
-            
+
             <Button variant="outline" onClick={handleDisconnect} className="w-full">
               <X className="h-4 w-4 mr-2" />
               Отключить
@@ -125,7 +160,7 @@ export function YandexIntegration() {
               <X className="h-4 w-4" />
               <span>Не подключено</span>
             </div>
-            
+
             <Button onClick={handleConnect} className="w-full">
               Подключить Яндекс.Диск
             </Button>

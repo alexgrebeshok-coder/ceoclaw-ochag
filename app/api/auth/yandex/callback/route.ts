@@ -1,47 +1,97 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 
-const YANDEX_CLIENT_ID = process.env.YANDEX_CLIENT_ID;
-const YANDEX_CLIENT_SECRET = process.env.YANDEX_CLIENT_SECRET;
-const REDIRECT_URI = process.env.YANDEX_REDIRECT_URI;
+import { saveCredential } from "@/lib/connectors/oauth/oauth-service";
+import {
+  clearYandexOAuthCookies,
+  exchangeYandexCodeForTokens,
+  getYandexRedirectUri,
+  readYandexOAuthCookies,
+  YANDEX_DISK_CONNECTOR_ID,
+} from "@/lib/connectors/yandex-oauth";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const code = request.nextUrl.searchParams.get('code');
-  
-  if (!code) {
-    return NextResponse.redirect(new URL('/settings?error=no_code', request.url));
+  const oauthError = request.nextUrl.searchParams.get("error");
+  if (oauthError) {
+    const response = NextResponse.redirect(
+      new URL(`/settings?error=${encodeURIComponent(oauthError)}`, request.url)
+    );
+    clearYandexOAuthCookies(response);
+    return response;
+  }
+
+  const code = request.nextUrl.searchParams.get("code");
+  const stateParam = request.nextUrl.searchParams.get("state");
+  const cookies = readYandexOAuthCookies(request);
+
+  if (!code || !stateParam) {
+    const response = NextResponse.redirect(new URL("/settings?error=no_code", request.url));
+    clearYandexOAuthCookies(response);
+    return response;
+  }
+
+  if (
+    !cookies.state ||
+    !cookies.codeVerifier ||
+    !cookies.workspaceId ||
+    cookies.state !== stateParam
+  ) {
+    const response = NextResponse.redirect(new URL("/settings?error=invalid_state", request.url));
+    clearYandexOAuthCookies(response);
+    return response;
+  }
+
+  const clientId = process.env.YANDEX_CLIENT_ID;
+  const clientSecret = process.env.YANDEX_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    const response = NextResponse.redirect(
+      new URL("/settings?error=oauth_not_configured", request.url)
+    );
+    clearYandexOAuthCookies(response);
+    return response;
   }
 
   try {
-    // Exchange code for tokens
-    const tokenResponse = await fetch('https://oauth.yandex.com/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code,
-        client_id: YANDEX_CLIENT_ID || '',
-        client_secret: YANDEX_CLIENT_SECRET || '',
-        redirect_uri: REDIRECT_URI || '',
-      }).toString(),
+    const tokens = await exchangeYandexCodeForTokens({
+      code,
+      codeVerifier: cookies.codeVerifier,
+      redirectUri: getYandexRedirectUri(),
+      clientId,
+      clientSecret,
     });
 
-    if (!tokenResponse.ok) {
-      throw new Error('Failed to get tokens');
+    let accountEmail: string | undefined;
+    try {
+      const userResponse = await fetch("https://login.yandex.ru/info?format=json", {
+        headers: { Authorization: `OAuth ${tokens.access_token}` },
+      });
+      if (userResponse.ok) {
+        const user = (await userResponse.json()) as { default_email?: string };
+        accountEmail = user.default_email;
+      }
+    } catch {
+      // best-effort account label
     }
 
-    await tokenResponse.json();
-    
-    // TODO: Save tokens to database when Yandex integration is fully implemented.
-    // Tokens are NOT forwarded to the client via URL params for security.
-    
-    const redirectUrl = new URL('/settings', request.url);
-    redirectUrl.searchParams.set('yandex_connected', 'true');
-    
-    return NextResponse.redirect(redirectUrl);
+    await saveCredential({
+      workspaceId: cookies.workspaceId,
+      connectorId: YANDEX_DISK_CONNECTOR_ID,
+      provider: "yandex",
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      expiresIn: tokens.expires_in,
+      accountEmail,
+      accountLabel: accountEmail ? `Yandex Disk (${accountEmail})` : "Yandex Disk",
+    });
+
+    const response = NextResponse.redirect(new URL("/settings?yandex_connected=true", request.url));
+    clearYandexOAuthCookies(response);
+    return response;
   } catch (error) {
-    console.error('Yandex OAuth error:', error);
-    return NextResponse.redirect(new URL('/settings?error=oauth_failed', request.url));
+    console.error("Yandex OAuth error:", error);
+    const response = NextResponse.redirect(new URL("/settings?error=oauth_failed", request.url));
+    clearYandexOAuthCookies(response);
+    return response;
   }
 }
