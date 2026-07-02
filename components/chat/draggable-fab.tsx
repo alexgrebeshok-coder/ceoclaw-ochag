@@ -249,8 +249,8 @@ export function DraggableFAB({
   }
 
   // Open state - panel with close button
-  const panelWidth = viewport.width || (typeof window !== "undefined" ? window.innerWidth : 1024);
-  const panelHeight = viewport.height || (typeof window !== "undefined" ? window.innerHeight : 768);
+  const panelWidth = viewport.width || 1024;
+  const panelHeight = viewport.height || 768;
 
   return (
     <div
