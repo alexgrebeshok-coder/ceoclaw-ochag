@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, createContext, useContext, type ReactNode } from "react";
+import { useEffect, createContext, useContext, useMemo, type ReactNode } from "react";
 import {
   memoryManager,
   initializeDefaultMemories,
@@ -41,15 +41,18 @@ export function MemoryProvider({ children }: { children: ReactNode }) {
     initializeDefaultMemories();
   }, []);
 
-  const value: MemoryContextValue = {
-    get: memoryManager.get.bind(memoryManager),
-    getAll: memoryManager.getAll.bind(memoryManager),
-    add: memoryManager.add.bind(memoryManager),
-    update: memoryManager.update.bind(memoryManager),
-    delete: memoryManager.delete.bind(memoryManager),
-    search: memoryManager.search.bind(memoryManager),
-    getStats: memoryManager.getStats.bind(memoryManager),
-  };
+  const value = useMemo(
+    (): MemoryContextValue => ({
+      get: memoryManager.get.bind(memoryManager),
+      getAll: memoryManager.getAll.bind(memoryManager),
+      add: memoryManager.add.bind(memoryManager),
+      update: memoryManager.update.bind(memoryManager),
+      delete: memoryManager.delete.bind(memoryManager),
+      search: memoryManager.search.bind(memoryManager),
+      getStats: memoryManager.getStats.bind(memoryManager),
+    }),
+    []
+  );
 
   return (
     <MemoryContext.Provider value={value}>{children}</MemoryContext.Provider>
