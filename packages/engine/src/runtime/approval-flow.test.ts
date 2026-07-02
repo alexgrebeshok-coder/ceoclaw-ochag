@@ -1,31 +1,32 @@
 // @vitest-environment node
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { ApprovalFlow } from './approval-flow';
+import { ApprovalFlow, type ApprovalDecision, type ApprovalRequest } from './approval-flow';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-let tempDir: string;
-
 async function makeTempDir(): Promise<string> {
-  if (!tempDir) {
-    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pyrfor-approval-'));
-  }
-  return tempDir;
+  return fs.mkdtemp(path.join(os.tmpdir(), 'pyrfor-approval-'));
 }
-
-afterAll(async () => {
-  if (tempDir) {
-    await fs.rm(tempDir, { recursive: true, force: true });
-  }
-});
 
 function tempSettings(name: string, dir: string): string {
   return path.join(dir, `${name}.json`);
+}
+
+/** Start requestApproval and return handles; await pendingReady before touching pending state. */
+function startRequestApprovalWhenPending(
+  flow: ApprovalFlow,
+  req: ApprovalRequest,
+): { decisionPromise: Promise<ApprovalDecision>; pendingReady: Promise<void> } {
+  const pendingReady = new Promise<void>((resolve) => {
+    flow.events.once('approval-requested', () => resolve());
+  });
+  const decisionPromise = flow.requestApproval(req);
+  return { decisionPromise, pendingReady };
 }
 
 // ---------------------------------------------------------------------------
@@ -117,21 +118,20 @@ describe('ApprovalFlow — ask + resolveDecision', () => {
     const pendingEmit: unknown[] = [];
     flow.events.on('approval-requested', (req) => pendingEmit.push(req));
 
-    const promise = flow.requestApproval({
+    const { decisionPromise, pendingReady } = startRequestApprovalWhenPending(flow, {
       id: requestId,
       toolName: 'exec',
       summary: 'exec: npm install foo',
       args: { command: 'npm install foo' },
     });
+    await pendingReady;
 
-    // Give the event loop a tick to ensure the event was emitted
-    await new Promise((r) => setTimeout(r, 5));
     expect(pendingEmit).toHaveLength(1);
     expect(flow.getPending()).toHaveLength(1);
     expect(flow.getPending()[0].id).toBe(requestId);
 
     flow.resolveDecision(requestId, 'approve');
-    const decision = await promise;
+    const decision = await decisionPromise;
     expect(decision).toBe('approve');
     expect(flow.getPending()).toHaveLength(0);
   });
@@ -141,16 +141,16 @@ describe('ApprovalFlow — ask + resolveDecision', () => {
     const flow = new ApprovalFlow({ settingsPath: tempSettings('ask-deny', dir) });
 
     const requestId = crypto.randomUUID();
-    const promise = flow.requestApproval({
+    const { decisionPromise, pendingReady } = startRequestApprovalWhenPending(flow, {
       id: requestId,
       toolName: 'exec',
       summary: 'exec: npm run build',
       args: { command: 'npm run build' },
     });
+    await pendingReady;
 
-    await new Promise((r) => setTimeout(r, 5));
     flow.resolveDecision(requestId, 'deny');
-    const decision = await promise;
+    const decision = await decisionPromise;
     expect(decision).toBe('deny');
   });
 
@@ -159,17 +159,17 @@ describe('ApprovalFlow — ask + resolveDecision', () => {
     const flow = new ApprovalFlow({ settingsPath: tempSettings('ask-browser', dir) });
 
     const requestId = crypto.randomUUID();
-    const promise = flow.requestApproval({
+    const { decisionPromise, pendingReady } = startRequestApprovalWhenPending(flow, {
       id: requestId,
       toolName: 'browser',
       summary: 'browser: https://example.com',
       args: { url: 'https://example.com' },
     });
+    await pendingReady;
 
-    await new Promise((r) => setTimeout(r, 5));
     expect(flow.getPending()).toHaveLength(1);
     flow.resolveDecision(requestId, 'approve');
-    const decision = await promise;
+    const decision = await decisionPromise;
     expect(decision).toBe('approve');
   });
 });
