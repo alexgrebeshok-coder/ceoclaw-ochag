@@ -28,23 +28,43 @@ export const NotificationBell = React.memo(function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const fetchControllerRef = useRef<AbortController | null>(null);
 
   const fetchNotifications = useCallback(async () => {
+    fetchControllerRef.current?.abort();
+    const controller = new AbortController();
+    fetchControllerRef.current = controller;
+
     try {
-      const response = await fetch("/api/notifications?userId=default");
+      const response = await fetch("/api/notifications?userId=default", {
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        console.error("[NotificationBell] Failed to fetch notifications:", response.status);
+        return;
+      }
+
       const data = await response.json();
       setNotifications(data.notifications || []);
       setUnreadCount(data.unreadCount || 0);
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
       console.error("[NotificationBell] Error:", error);
     }
   }, []);
 
   useEffect(() => {
-    fetchNotifications();
-    // Poll every 30 seconds for new notifications
-    const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
+    void fetchNotifications();
+    const interval = setInterval(() => {
+      void fetchNotifications();
+    }, 30000);
+
+    return () => {
+      clearInterval(interval);
+      fetchControllerRef.current?.abort();
+    };
   }, [fetchNotifications]);
 
   // Close dropdown when clicking outside
