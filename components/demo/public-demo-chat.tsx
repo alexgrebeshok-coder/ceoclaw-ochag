@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bot, Loader2, Send, Sparkles, Trash2 } from "lucide-react";
 
 import { ChatMessage } from "@/components/ai/chat-message";
@@ -51,6 +51,7 @@ export function PublicDemoChat({ projectId, className }: PublicDemoChatProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const sendInFlightRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -99,10 +100,11 @@ export function PublicDemoChat({ projectId, className }: PublicDemoChatProps) {
   const isLocked = remaining === 0;
 
   async function sendMessage(value: string) {
-    if (!value.trim() || isLoading || isLocked) {
+    if (!value.trim() || isLoading || isLocked || sendInFlightRef.current) {
       return;
     }
 
+    sendInFlightRef.current = true;
     const userMessage = createMessage("user", value);
     const conversation = [...messages, userMessage];
     setMessages(conversation);
@@ -153,6 +155,7 @@ export function PublicDemoChat({ projectId, className }: PublicDemoChatProps) {
         createMessage("assistant", `Не удалось получить демо-ответ: ${message}`),
       ]);
     } finally {
+      sendInFlightRef.current = false;
       setIsLoading(false);
     }
   }
