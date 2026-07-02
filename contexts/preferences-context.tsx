@@ -112,12 +112,20 @@ function applyDensity(compactMode: boolean) {
   document.documentElement.dataset.density = compactMode ? "compact" : "comfortable";
 }
 
+const DEFAULT_ACCESS_PROFILE: AccessProfile = {
+  organizationSlug: "ceoclaw-demo",
+  userId: "demo-user",
+  name: "Demo Operator",
+  role: "PM",
+  workspaceId: resolveAccessibleWorkspace("PM", null).id,
+};
+
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
   const isPublicPage = isPublicAppPath(pathname);
   const isDemoWorkspace = isDemoWorkspacePath(pathname);
   const isSessionlessPage = isPublicPage || isDemoWorkspace;
-  const initialAccessProfile = buildAccessProfile();
+  const initialAccessProfile = DEFAULT_ACCESS_PROFILE;
   const initialWorkspaceId = resolveAccessibleWorkspace(
     initialAccessProfile.role,
     initialAccessProfile.workspaceId
