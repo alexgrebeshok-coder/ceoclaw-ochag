@@ -6,6 +6,7 @@ import { authorizeRequest } from "@/app/api/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { badRequest, databaseUnavailable, notFound, serverError } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 /**
  * GET /api/time-entries — List time entries
@@ -32,8 +33,14 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
 
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return NextResponse.json([]);
+    }
+
     const entries = await prisma.timeEntry.findMany({
       where: {
+        task: { project: { workspaceId: { in: workspaces } } },
         ...(taskId && { taskId }),
         ...(memberId && { memberId }),
         ...(startDate && {
