@@ -31,28 +31,39 @@ function applyThemeClass(theme: "light" | "dark") {
   root.dataset.theme = theme;
 }
 
+function readStoredTheme(): { theme: Theme; resolvedTheme: "light" | "dark" } {
+  if (typeof window === "undefined") {
+    return { theme: "dark", resolvedTheme: "dark" };
+  }
+
+  try {
+    const savedTheme = localStorage.getItem(STORAGE_KEY) as Theme | null;
+    if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") {
+      const resolvedTheme =
+        savedTheme === "system" ? getSystemTheme() : savedTheme;
+      applyThemeClass(resolvedTheme);
+      return { theme: savedTheme, resolvedTheme };
+    }
+  } catch {
+    // ignore storage failures
+  }
+
+  const resolvedTheme = getSystemTheme();
+  applyThemeClass(resolvedTheme);
+  return { theme: "system", resolvedTheme };
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
+  const [initialTheme] = useState(() => readStoredTheme());
+  const [theme, setTheme] = useState<Theme>(initialTheme.theme);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(
+    initialTheme.resolvedTheme
+  );
 
   useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem(STORAGE_KEY) as Theme | null;
-      if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") {
-        const resolved =
-          savedTheme === "system" ? getSystemTheme() : savedTheme;
-        setTheme(savedTheme);
-        setResolvedTheme(resolved);
-        applyThemeClass(resolved);
-        return;
-      }
-    } catch {
-      // ignore storage failures
-    }
-
-    const initial = getSystemTheme();
-    setResolvedTheme(initial);
-    applyThemeClass(initial);
+    const stored = readStoredTheme();
+    setTheme(stored.theme);
+    setResolvedTheme(stored.resolvedTheme);
   }, []);
 
   useEffect(() => {
