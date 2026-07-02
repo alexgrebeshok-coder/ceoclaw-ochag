@@ -7,6 +7,7 @@ import { buildProjectGanttSnapshot } from "@/lib/scheduling/gantt-payload";
 import { getProjectSchedulingContext } from "@/lib/scheduling/service";
 import { badRequest, databaseUnavailable, notFound, serverError } from "@/lib/server/api-utils";
 import { getServerRuntimeState } from "@/lib/server/runtime-mode";
+import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 
 // GET /api/projects/[id]/gantt
 export async function GET(
@@ -28,8 +29,20 @@ export async function GET(
 
     const { id } = await params;
 
-    const project = await prisma.project.findUnique({
-      where: { id },
+    // Tenant-scoping (аудит C2): project — корневой tenant-ресурс (прямой
+    // workspaceId), поэтому ограничиваем по активному воркспейсу актора (план 1.1,
+    // шаг 10: валидация принадлежности project). permission MANAGE_TASKS проверяет
+    // право «управлять задачами», но НЕ принадлежность чужому воркспейсу — без
+    // этого фильтра чужой UUID возвращал gantt-снапшот чужой организации (IDOR).
+    // findFirst (НЕ findUnique): workspaceId не входит в уникальный ключ Project,
+    // фильтр возможен только через findFirst. После валидации project id безопасно
+    // передаётся в buildProjectGanttSnapshot (родитель уже провалидирован).
+    const workspaces = await accessibleWorkspaceIds(authResult.accessProfile);
+    if (workspaces.length === 0) {
+      return notFound("Project not found");
+    }
+    const project = await prisma.project.findFirst({
+      where: { id, workspaceId: { in: workspaces } },
       select: { id: true },
     });
 
