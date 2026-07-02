@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { AgentStatus, coerceAgentStatus } from "@/lib/prisma/enum-coercion";
 import { aiAgents } from "@/lib/ai/agents";
 import { broadcastSSE } from "@/lib/sse";
 import { logger } from "@/lib/logger";
@@ -156,7 +157,7 @@ async function updateRuntimeState(
 async function setAgentStatus(agentId: string, status: string) {
   await prisma.agent.update({
     where: { id: agentId },
-    data: { status },
+    data: { status: coerceAgentStatus(status) },
   });
 }
 

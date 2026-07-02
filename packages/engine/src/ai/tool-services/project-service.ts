@@ -1,6 +1,23 @@
 import { prisma } from '../../prisma';
+import { TaskStatus } from "@prisma/client";
 import type { AIToolResult } from '../tools';
 import { generateToolEntityId, resolveActiveProjectId } from './shared';
+
+function normalizeTaskStatus(value: unknown, fallback: TaskStatus = TaskStatus.todo): TaskStatus {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+
+  if (value === "completed") {
+    return TaskStatus.done;
+  }
+
+  if ((Object.values(TaskStatus) as string[]).includes(value)) {
+    return value as TaskStatus;
+  }
+
+  return fallback;
+}
 
 export const projectToolService = {
   async createTask(toolCallId: string, args: Record<string, unknown>): Promise<AIToolResult> {
@@ -36,7 +53,7 @@ export const projectToolService = {
         id,
         title,
         description: (args.description as string) ?? null,
-        status: (args.status as string) ?? "todo",
+        status: normalizeTaskStatus(args.status),
         priority: (args.priority as string) ?? "medium",
         dueDate,
         projectId,
@@ -233,11 +250,11 @@ export const projectToolService = {
     const where: Record<string, unknown> = {};
 
     if (args.projectId) where.projectId = String(args.projectId);
-    if (args.status) where.status = String(args.status);
+    if (args.status) where.status = normalizeTaskStatus(args.status);
     if (args.priority) where.priority = String(args.priority);
     if (args.overdue) {
       where.dueDate = { lt: new Date() };
-      where.status = { not: "done" };
+      where.status = { not: TaskStatus.done };
     }
 
     const limit = Math.min(Number(args.limit) || 10, 20);
@@ -257,7 +274,7 @@ export const projectToolService = {
     });
 
     const lines = tasks.map((task) => {
-      const overdue = task.dueDate < new Date() && task.status !== "done" ? " ⏰" : "";
+      const overdue = task.dueDate < new Date() && task.status !== TaskStatus.done ? " ⏰" : "";
       const emoji =
         task.priority === "critical"
           ? "🔴"
@@ -298,7 +315,7 @@ export const projectToolService = {
       }),
       prisma.task.findMany({
         where: {
-          status: { not: "done" },
+          status: { not: TaskStatus.done },
           dueDate: { lt: now },
           ...projectFilter,
         },
@@ -307,7 +324,7 @@ export const projectToolService = {
       }),
       prisma.task.findMany({
         where: {
-          status: { in: ["todo", "in_progress"] },
+          status: { in: [TaskStatus.todo, TaskStatus.in_progress] },
           dueDate: { gte: now, lte: weekFromNow },
           ...projectFilter,
         },

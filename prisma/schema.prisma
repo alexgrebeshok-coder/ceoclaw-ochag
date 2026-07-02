@@ -13,6 +13,8 @@ enum TaskStatus {
   in_progress
   blocked
   done
+  cancelled
+  review
 }
 
 enum ApprovalStatus {
