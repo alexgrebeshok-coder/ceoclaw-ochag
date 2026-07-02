@@ -10,9 +10,93 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/contexts/locale-context";
 import { api } from "@/lib/client/api-error";
+import { boardSchema } from "@/lib/validators/client-api-responses";
+import type { z } from "zod";
 import { Plus } from "lucide-react";
 import { TaskFormModal } from "@/components/tasks/task-form-modal";
-import type { Board, Task } from "@/lib/types";
+import type { Board, ProjectStatus, Task } from "@/lib/types";
+
+type ParsedBoard = z.infer<typeof boardSchema>;
+type LoadedBoard = ParsedBoard & { columns: NonNullable<ParsedBoard["columns"]> };
+
+function normalizeProjectStatus(status: string): ProjectStatus | undefined {
+  switch (status) {
+    case "active":
+    case "planning":
+    case "on-hold":
+    case "completed":
+    case "at-risk":
+      return status;
+    case "at_risk":
+      return "at-risk";
+    case "on_hold":
+      return "on-hold";
+    default:
+      return undefined;
+  }
+}
+
+function readBoardProject(board: ParsedBoard): Board["project"] {
+  const project = board.project;
+  if (!project || typeof project !== "object" || Array.isArray(project)) {
+    return undefined;
+  }
+
+  const id = "id" in project && typeof project.id === "string" ? project.id : undefined;
+  const name = "name" in project && typeof project.name === "string" ? project.name : undefined;
+  if (!id || !name) {
+    return undefined;
+  }
+
+  const status =
+    "status" in project && typeof project.status === "string"
+      ? normalizeProjectStatus(project.status)
+      : undefined;
+
+  return {
+    id,
+    name,
+    status,
+    progress: "progress" in project && typeof project.progress === "number" ? project.progress : undefined,
+  };
+}
+
+function readColumnTasks(column: LoadedBoard["columns"][number]): Task[] {
+  if (!Array.isArray(column.tasks)) {
+    return [];
+  }
+
+  return column.tasks.filter(
+    (task): task is Task =>
+      Boolean(task) &&
+      typeof task === "object" &&
+      "id" in task &&
+      typeof task.id === "string" &&
+      "title" in task &&
+      typeof task.title === "string"
+  );
+}
+
+function toBoardView(board: LoadedBoard): Board {
+  return {
+    id: board.id,
+    name: board.name,
+    projectId: board.projectId,
+    columns: board.columns.map((column) => ({
+      id: column.id,
+      title: column.title,
+      order: column.order,
+      boardId: column.boardId,
+      tasks: readColumnTasks(column),
+      createdAt: typeof column.createdAt === "string" ? column.createdAt : "",
+      updatedAt: typeof column.updatedAt === "string" ? column.updatedAt : "",
+      color: typeof column.color === "string" ? column.color : undefined,
+    })),
+    createdAt: typeof board.createdAt === "string" ? board.createdAt : "",
+    updatedAt: typeof board.updatedAt === "string" ? board.updatedAt : "",
+    project: readBoardProject(board),
+  };
+}
 
 interface KanbanBoardProps {
   boardId: string;
@@ -41,11 +125,11 @@ export function KanbanBoard({ boardId }: KanbanBoardProps) {
     setError(null);
 
     try {
-      const data = await api.get<Board>(`/api/boards/${boardId}`);
-      if (!data || !Array.isArray(data.columns)) {
+      const data = await api.get(`/api/boards/${boardId}`, boardSchema);
+      if (!data.columns || !Array.isArray(data.columns)) {
         throw new Error(t("error.loadDescription"));
       }
-      setBoard(data);
+      setBoard(toBoardView({ ...data, columns: data.columns }));
     } catch (error) {
       console.error("[KanbanBoard] Error fetching board:", error);
       setBoard(null);

@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea, fieldStyles } from "@/components/ui/field";
 import { getProposalItemCount } from "@/lib/ai/action-engine";
-import type { AIRunRecord } from "@/lib/ai/types";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { aiRunRecordSchema } from "@/lib/validators/client-api-responses";
 import type { MeetingToActionPacket } from "@/lib/meetings/types";
 
 import {
@@ -70,7 +71,9 @@ export function MeetingToActionPage() {
               return entry;
             }
 
-            const run = (await response.json()) as AIRunRecord;
+            const run = await parseApiResponse(response, aiRunRecordSchema, {
+              invalidShapeMessage: "Invalid AI run poll response.",
+            });
             return {
               ...entry,
               run,

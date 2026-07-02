@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 
 import { OnboardingWizardLoadingState, OnboardingWizardView } from "@/components/onboarding/wizard-view";
 import { api } from "@/lib/client/api-error";
+import {
+  aiChatResponseSchema,
+  idResponseSchema,
+  onboardingTaskResponseSchema,
+  onboardingTeamMemberResponseSchema,
+  tasksListResponseSchema,
+  teamListResponseSchema,
+} from "@/lib/validators/client-api-responses";
 import { browserStorage, STORAGE_KEYS } from "@/lib/persistence/storage";
 import {
   applyOnboardingTemplate,
@@ -36,13 +44,6 @@ type TaskResponse = {
   id: string;
   title: string;
   projectId: string;
-};
-
-type AiChatResponse = {
-  success?: boolean;
-  response?: string;
-  error?: string;
-  projectId?: string;
 };
 
 const STEPS = [
@@ -189,7 +190,7 @@ export function OnboardingWizard() {
       const teamPayloads = buildOnboardingTeamPayloads(draft);
       const createdTeamIds: string[] = [];
       const existingTeamMembers = await api
-        .get<{ team: TeamMemberResponse[] }>("/api/team")
+        .get("/api/team", teamListResponseSchema)
         .catch((teamError) => {
           warnings.push(`Не удалось проверить существующих участников команды: ${errorMessage(teamError)}`);
           return { team: [] as TeamMemberResponse[] };
@@ -206,7 +207,7 @@ export function OnboardingWizard() {
         }
 
         try {
-          const createdMember = await api.post<TeamMemberResponse>("/api/team", payload);
+          const createdMember = await api.post("/api/team", payload, onboardingTeamMemberResponseSchema);
           createdTeamIds.push(createdMember.id);
         } catch (teamError) {
           warnings.push(`Команда: ${payload.name} — ${errorMessage(teamError)}`);
@@ -219,11 +220,11 @@ export function OnboardingWizard() {
 
       const projectId = draft.createdProjectId
         ? draft.createdProjectId
-        : (await api.post<{ id: string }>("/api/projects", buildOnboardingProjectPayload(draft, createdTeamIds)))
+        : (await api.post("/api/projects", buildOnboardingProjectPayload(draft, createdTeamIds), idResponseSchema))
             .id;
 
       const existingTasksResponse = await api
-        .get<{ tasks: TaskResponse[] }>(`/api/tasks?projectId=${encodeURIComponent(projectId)}`)
+        .get(`/api/tasks?projectId=${encodeURIComponent(projectId)}`, tasksListResponseSchema)
         .catch((taskError) => {
           warnings.push(`Не удалось проверить существующие задачи: ${errorMessage(taskError)}`);
           return { tasks: [] as TaskResponse[] };
@@ -240,7 +241,7 @@ export function OnboardingWizard() {
         }
 
         try {
-          await api.post<TaskResponse>("/api/tasks", payload);
+          await api.post("/api/tasks", payload, onboardingTaskResponseSchema);
         } catch (taskError) {
           warnings.push(`Задача: ${payload.title} — ${errorMessage(taskError)}`);
         }
@@ -265,11 +266,11 @@ export function OnboardingWizard() {
       }
 
       const prompt = buildOnboardingAiPrompt(draft);
-      const response = await api.post<AiChatResponse>("/api/ai/chat", {
+      const response = await api.post("/api/ai/chat", {
         message: prompt,
         messages: [{ role: "user", content: prompt }],
         projectId,
-      });
+      }, aiChatResponseSchema);
 
       const answer = response.response?.trim();
       if (!response.success || !answer) {

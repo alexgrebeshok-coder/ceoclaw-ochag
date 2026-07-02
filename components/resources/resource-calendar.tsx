@@ -7,6 +7,9 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { resourceCalendarLoadsResponseSchema } from "@/lib/validators/client-api-responses";
+
 interface DailyLoad {
   date: string;
   resourceId: string;
@@ -62,13 +65,15 @@ export function ResourceCalendar({ projectId }: ResourceCalendarProps) {
           throw new Error(`Failed to load resource calendar (${response.status})`);
         }
 
-        const payload = (await response.json()) as { loads?: DailyLoad[] };
+        const payload = await parseApiResponse(response, resourceCalendarLoadsResponseSchema, {
+          invalidShapeMessage: "Invalid resource calendar response.",
+        });
         if (requestIdRef.current !== requestId) {
           return;
         }
 
         setData(payload.loads ?? []);
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) {
           return;
         }

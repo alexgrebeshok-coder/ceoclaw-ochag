@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { DataErrorState } from "@/components/ui/data-error-state";
 import { api } from "@/lib/client/api-error";
+import { calendarEventsResponseSchema } from "@/lib/validators/client-api-responses";
 import type { CalendarEvent } from "@/lib/calendar-events";
 import { cn } from "@/lib/utils";
 
@@ -39,8 +40,8 @@ export const CalendarView = React.memo(function CalendarView({
     setError(null);
 
     try {
-      const data = await api.get<CalendarEvent[]>("/api/calendar/events");
-      setEvents(Array.isArray(data) ? data : []);
+      const data = await api.get("/api/calendar/events", calendarEventsResponseSchema);
+      setEvents(data);
     } catch (fetchError) {
       console.error("[CalendarView] Error:", fetchError);
       setEvents([]);

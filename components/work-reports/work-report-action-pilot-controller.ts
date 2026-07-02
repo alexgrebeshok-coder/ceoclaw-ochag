@@ -9,7 +9,7 @@ import type { WorkReportSignalPacket, WorkReportView } from "@/lib/work-reports/
 import type { WorkReportSignalPacketEmailDeliveryResult } from "@/lib/work-reports/signal-packet-email";
 import type { WorkReportSignalPacketTelegramDeliveryResult } from "@/lib/work-reports/signal-packet-telegram";
 import { parseApiResponse } from "@/lib/client/parse-api-response";
-import { aiRunRecordSchema } from "@/lib/validators/client-api-responses";
+import { aiRunRecordSchema, apiErrorPayloadSchema } from "@/lib/validators/client-api-responses";
 
 export function useWorkReportActionPilotController({
   candidates,
@@ -297,8 +297,15 @@ export function useWorkReportActionPilotController({
       });
 
       if (!response.ok) {
-        const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload?.error?.message ?? "Не удалось экспортировать signal packet.");
+        const payload: unknown = await response.json().catch(() => null);
+        const parsed = apiErrorPayloadSchema.safeParse(payload);
+        const nestedMessage =
+          parsed.success &&
+          parsed.data.error &&
+          typeof parsed.data.error === "object"
+            ? parsed.data.error.message
+            : undefined;
+        throw new Error(nestedMessage ?? "Не удалось экспортировать signal packet.");
       }
 
       const blob = await response.blob();
