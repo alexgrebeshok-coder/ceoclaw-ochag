@@ -181,6 +181,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [applyingProposalIds, setApplyingProposalIds] = useState<string[]>([]);
   const [isChatStateReady, setIsChatStateReady] = useState(false);
   const pollTimeoutsRef = useRef<Map<string, number>>(new Map());
+  const isMountedRef = useRef(true);
   const lastRunStartedAtRef = useRef(0);
   const submissionInFlightRef = useRef(false);
   const lastWorkbenchPathRef = useRef("/");
@@ -283,14 +284,22 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const setSelectedAgentId = (agentId: string) => {
     setSelectedAgentIdState(agentId);
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(AGENT_STORAGE_KEY, agentId);
+      try {
+        window.localStorage.setItem(AGENT_STORAGE_KEY, agentId);
+      } catch {
+        // ignore storage failures (private mode, quota exceeded)
+      }
     }
   };
 
   const setPreferredMode = (mode: AIWorkspaceMode) => {
     setPreferredModeState(mode);
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+      try {
+        window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+      } catch {
+        // ignore storage failures (private mode, quota exceeded)
+      }
     }
   };
 
@@ -375,8 +384,10 @@ export function AIProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const pollTimeouts = pollTimeoutsRef.current;
     return () => {
+      isMountedRef.current = false;
       for (const timeoutId of pollTimeouts.values()) {
         window.clearTimeout(timeoutId);
       }
@@ -460,8 +471,18 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
 
     const timeoutId = window.setTimeout(async () => {
+      if (!isMountedRef.current) {
+        pollTimeoutsRef.current.delete(runId);
+        return;
+      }
+
       try {
         const nextRun = await adapter.getRun(runId);
+        if (!isMountedRef.current) {
+          pollTimeoutsRef.current.delete(runId);
+          return;
+        }
+
         mergeRun(nextRun);
 
         if (terminalStatuses.has(nextRun.status)) {
@@ -477,6 +498,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
         queuePoll(runId);
       } catch (error) {
         pollTimeoutsRef.current.delete(runId);
+        if (!isMountedRef.current) {
+          return;
+        }
 
         let failedRun: AIRunRecord | null = null;
         setAllRuns((current) =>
