@@ -6,7 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { HardDrive, Check, X, Loader2 } from "lucide-react";
 
 import { parseApiResponse } from "@/lib/client/parse-api-response";
-import { yandexStatusResponseSchema } from "@/lib/validators/client-api-responses";
+import {
+  yandexDiskInfoResponseSchema,
+  yandexStatusResponseSchema,
+} from "@/lib/validators/client-api-responses";
 
 interface YandexDiskInfo {
   used_space: number;
@@ -26,7 +29,10 @@ export function YandexIntegration() {
         setDiskInfo(null);
         return;
       }
-      const data: YandexDiskInfo = await response.json();
+      const data = await parseApiResponse(response, yandexDiskInfoResponseSchema, {
+        errorMessage: "Failed to load disk info.",
+        invalidShapeMessage: "Invalid Yandex disk info response.",
+      });
       setDiskInfo(data);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {

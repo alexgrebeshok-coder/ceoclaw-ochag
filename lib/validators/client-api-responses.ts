@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  pilotFeedbackSeveritySchema,
+  pilotFeedbackStatusSchema,
+  pilotFeedbackTargetTypeSchema,
+} from "@/lib/validators/pilot-feedback";
+import { tenantOnboardingStatusSchema } from "@/lib/validators/tenant-onboarding";
 import { workReportSignalPacketPortableSchema } from "@/lib/validators/work-report-signal-packet";
 
 export const apiErrorPayloadSchema = z.object({
@@ -760,30 +766,84 @@ export const aiSettingsResponseSchema = z.object({
   usage: aiWorkspaceUsageSummarySchema,
 });
 
-export const aiChatGetResponseSchema = z.object({
-  conversation: z
-    .object({
-      conversationId: z.string(),
-      projectId: z.string().nullable(),
-      title: z.string(),
-      updatedAt: z.string(),
-      messages: z.array(
-        z
-          .object({
-            id: z.string(),
-            role: z.enum(["assistant", "system", "user"]),
-            content: z.string(),
-            createdAt: z.string(),
-          })
-          .passthrough()
-      ),
+export const aiStoredConversationSchema = z.object({
+  conversationId: z.string(),
+  projectId: z.string().nullable(),
+  title: z.string(),
+  updatedAt: z.string(),
+  userId: z.string(),
+  totals: z.object({
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    estimatedCostUsd: z.number(),
+  }),
+  messages: z.array(
+    z.object({
+      id: z.string(),
+      role: z.enum(["assistant", "system", "user"]),
+      content: z.string(),
+      createdAt: z.string(),
+      model: z.string().nullable().optional(),
+      provider: z.enum(["openrouter", "zai", "openai", "local"]).nullable().optional(),
+      usage: z
+        .object({
+          inputTokens: z.number(),
+          outputTokens: z.number(),
+          estimatedCostUsd: z.number(),
+        })
+        .nullable()
+        .optional(),
     })
-    .passthrough()
-    .nullable()
-    .optional(),
+  ),
 });
 
-export const authRegisterErrorResponseSchema = apiErrorPayloadSchema;
+export const aiStreamTokenEventSchema = z.object({
+  type: z.literal("token"),
+  content: z.string(),
+});
+
+export const aiStreamDoneEventSchema = z.object({
+  type: z.literal("done"),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  response: z.string().optional(),
+  usage: z
+    .object({
+      inputTokens: z.number(),
+      outputTokens: z.number(),
+      estimatedCostUsd: z.number(),
+    })
+    .optional(),
+  conversation: aiStoredConversationSchema.optional(),
+});
+
+export const aiStreamErrorEventSchema = z.object({
+  type: z.literal("error"),
+  message: z.string(),
+});
+
+export const aiSseEventSchema = z.discriminatedUnion("type", [
+  aiStreamTokenEventSchema,
+  aiStreamDoneEventSchema,
+  aiStreamErrorEventSchema,
+]);
+
+export const aiChatGetResponseSchema = z.object({
+  conversation: aiStoredConversationSchema.nullable().optional(),
+});
+
+export const authRegisterErrorResponseSchema = z.object({
+  message: z.string().optional(),
+  errors: z
+    .array(
+      z.object({
+        code: z.string(),
+        message: z.string(),
+        path: z.array(z.union([z.string(), z.number()])),
+      })
+    )
+    .optional(),
+});
 
 export const downloadUrlResponseSchema = z.object({
   downloadUrl: z.string().optional(),
@@ -807,13 +867,12 @@ export const resourceCalendarLoadsResponseSchema = z.object({
     .optional(),
 });
 
-export const demoChatResponseSchema = z
-  .object({
-    success: z.boolean().optional(),
-    response: z.string().optional(),
-    error: z.string().optional(),
-  })
-  .passthrough();
+export const demoChatResponseSchema = z.object({
+  success: z.boolean(),
+  response: z.string().optional(),
+  error: z.string().optional(),
+  code: z.string().optional(),
+});
 
 const budgetAlertPayloadSchema = z.object({
   workspaceId: z.string(),
@@ -1370,6 +1429,508 @@ export const workReportSignalEmailDeliveryResponseSchema = z.object({
   messageId: z.string().optional(),
   replayed: z.boolean().optional(),
   ledger: briefDeliveryLedgerRecordSchema.nullable().optional(),
+});
+
+const workReportMemberOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  role: z.string().nullable().optional(),
+  initials: z.string().nullable().optional(),
+});
+
+const workReportProjectOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+const workReportVolumeSchema = z.object({
+  description: z.string(),
+  value: z.number().optional(),
+  unit: z.string().optional(),
+  note: z.string().optional(),
+});
+
+const workReportAttachmentSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  url: z.string().optional(),
+  mimeType: z.string().optional(),
+  size: z.number().optional(),
+  type: z.string().optional(),
+});
+
+export const workReportViewSchema = z.object({
+  id: z.string(),
+  reportNumber: z.string(),
+  projectId: z.string(),
+  project: workReportProjectOptionSchema,
+  authorId: z.string(),
+  author: workReportMemberOptionSchema,
+  reviewerId: z.string().nullable(),
+  reviewer: workReportMemberOptionSchema.nullable(),
+  section: z.string(),
+  reportDate: z.string(),
+  workDescription: z.string(),
+  volumes: z.array(workReportVolumeSchema),
+  personnelCount: z.number().nullable(),
+  personnelDetails: z.string().nullable(),
+  equipment: z.string().nullable(),
+  weather: z.string().nullable(),
+  issues: z.string().nullable(),
+  nextDayPlan: z.string().nullable(),
+  attachments: z.array(workReportAttachmentSchema),
+  status: z.enum(["submitted", "approved", "rejected"]),
+  reviewComment: z.string().nullable(),
+  source: z.string(),
+  externalReporterTelegramId: z.string().nullable(),
+  externalReporterName: z.string().nullable(),
+  submittedAt: z.string(),
+  reviewedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const createWorkReportResponseSchema = workReportViewSchema;
+
+const pilotFeedbackOwnerViewSchema = z.object({
+  id: z.string().nullable(),
+  mode: z.enum(["assigned", "unassigned"]),
+  name: z.string(),
+  role: z.string().nullable(),
+});
+
+const pilotFeedbackLinkViewSchema = z.object({
+  href: z.string(),
+  label: z.string(),
+});
+
+export const pilotFeedbackItemViewSchema = z.object({
+  id: z.string(),
+  targetType: pilotFeedbackTargetTypeSchema,
+  targetId: z.string(),
+  targetLabel: z.string(),
+  sourceLabel: z.string(),
+  sourceHref: z.string().nullable(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  severity: pilotFeedbackSeveritySchema,
+  status: pilotFeedbackStatusSchema,
+  summary: z.string(),
+  details: z.string().nullable(),
+  reporterName: z.string().nullable(),
+  resolutionNote: z.string().nullable(),
+  owner: pilotFeedbackOwnerViewSchema,
+  metadata: z.record(z.string(), jsonMetadataValueSchema),
+  openedAt: z.string(),
+  resolvedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  links: z.array(pilotFeedbackLinkViewSchema),
+});
+
+export const pilotFeedbackListResultSchema = z.object({
+  items: z.array(pilotFeedbackItemViewSchema),
+  summary: z.object({
+    total: z.number(),
+    open: z.number(),
+    inReview: z.number(),
+    resolved: z.number(),
+    critical: z.number(),
+    high: z.number(),
+    assigned: z.number(),
+    unassigned: z.number(),
+    workflowRuns: z.number(),
+    exceptionItems: z.number(),
+    reconciliationTargets: z.number(),
+  }),
+});
+
+const escalationOwnerViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  role: z.string().nullable(),
+});
+
+const escalationMetadataSchema = z.object({
+  agentId: z.string().optional(),
+  packetId: z.string().optional(),
+  packetLabel: z.string().optional(),
+  proposalId: z.string().optional(),
+  proposalItemCount: z.number().optional(),
+  proposalType: z.string().optional(),
+  purposeLabel: z.string().optional(),
+  tracePath: z.string().optional(),
+  runId: z.string().optional(),
+});
+
+const escalationRecordViewSchema = z.object({
+  id: z.string(),
+  sourceType: z.string(),
+  sourceRef: z.string().nullable(),
+  entityType: z.string(),
+  entityRef: z.string(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  title: z.string(),
+  summary: z.string().nullable(),
+  purpose: z.string().nullable(),
+  urgency: z.enum(["critical", "high", "medium", "low"]),
+  queueStatus: z.enum(["open", "acknowledged", "resolved"]),
+  sourceStatus: z.enum(["queued", "running", "needs_approval", "failed", "resolved"]),
+  owner: escalationOwnerViewSchema.nullable(),
+  recommendedOwnerRole: z.string().nullable(),
+  firstObservedAt: z.string(),
+  lastObservedAt: z.string(),
+  acknowledgedAt: z.string().nullable(),
+  resolvedAt: z.string().nullable(),
+  slaTargetAt: z.string(),
+  slaState: z.enum(["on_track", "due_soon", "breached", "resolved"]),
+  ageHours: z.number(),
+  metadata: escalationMetadataSchema,
+});
+
+export const escalationListResultSchema = z.object({
+  syncedAt: z.string().nullable(),
+  summary: z.object({
+    total: z.number(),
+    open: z.number(),
+    acknowledged: z.number(),
+    resolved: z.number(),
+    critical: z.number(),
+    high: z.number(),
+    dueSoon: z.number(),
+    breached: z.number(),
+    unassigned: z.number(),
+  }),
+  items: z.array(escalationRecordViewSchema),
+  sync: derivedSyncCheckpointViewSchema.nullable(),
+});
+
+export const videoFactViewSchema = z.object({
+  id: z.string(),
+  documentId: z.string(),
+  reportId: z.string(),
+  reportNumber: z.string().nullable(),
+  reportStatus: z.string().nullable(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  section: z.string().nullable(),
+  title: z.string(),
+  summary: z.string().nullable(),
+  url: z.string().nullable(),
+  mimeType: z.string().nullable(),
+  size: z.number().nullable(),
+  observationType: z.enum([
+    "progress_visible",
+    "blocked_area",
+    "idle_equipment",
+    "safety_issue",
+  ]),
+  capturedAt: z.string(),
+  reportedAt: z.string().nullable(),
+  confidence: z.number(),
+  verificationStatus: z.enum(["observed", "verified"]),
+  verificationRule: z.string().nullable(),
+});
+
+const importIssueSchema = z.object({
+  level: z.enum(["error", "warning"]),
+  code: z.string(),
+  fileName: z.string(),
+  message: z.string(),
+  sheetName: z.string().optional(),
+  row: z.number().optional(),
+  column: z.string().optional(),
+});
+
+const recognizedImportFileSchema = z.object({
+  name: z.string(),
+  kind: z.enum([
+    "wbs",
+    "budget_plan",
+    "risk_register",
+    "payment_history",
+    "worklog_summary",
+    "main_contract",
+    "unknown",
+  ]),
+  format: z.enum(["xlsx", "xls", "csv", "tsv", "text", "pdf", "unknown"]),
+  mimeType: z.string().nullable().optional(),
+  required: z.boolean(),
+  recognizedBy: z.array(z.enum(["filename", "columns", "mime", "format", "unknown"])),
+  size: z.number(),
+  sheetCount: z.number(),
+  rowCount: z.number(),
+  columns: z.array(z.string()),
+});
+
+const previewTableSchema = <T extends z.ZodTypeAny>(rowSchema: T) =>
+  z.object({
+    totalRows: z.number(),
+    columns: z.array(z.string()),
+    sample: z.array(rowSchema),
+  });
+
+export const projectImportValidationResultSchema = z.object({
+  recognizedFiles: z.array(recognizedImportFileSchema),
+  errors: z.array(importIssueSchema),
+  warnings: z.array(importIssueSchema),
+  summary: z.object({
+    totalFiles: z.number(),
+    recognizedFiles: z.number(),
+    unknownFiles: z.number(),
+    requiredMissing: z.array(
+      z.enum(["wbs", "budget_plan", "risk_register", "payment_history", "worklog_summary", "main_contract", "unknown"])
+    ),
+  }),
+});
+
+export const projectImportPreviewResultSchema = projectImportValidationResultSchema.extend({
+  normalized: z.object({
+    wbs: previewTableSchema(
+      z.object({
+        code: z.string().nullable(),
+        title: z.string().nullable(),
+        durationDays: z.number().nullable(),
+        startDate: z.string().nullable(),
+        endDate: z.string().nullable(),
+      })
+    ).optional(),
+    budgetPlan: previewTableSchema(
+      z.object({
+        item: z.string().nullable(),
+        amount: z.number().nullable(),
+        period: z.string().nullable(),
+        currency: z.string().nullable(),
+      })
+    ).optional(),
+    riskRegister: previewTableSchema(
+      z.object({
+        title: z.string().nullable(),
+        probability: z.number().nullable(),
+        impact: z.number().nullable(),
+        owner: z.string().nullable(),
+        status: z.string().nullable(),
+      })
+    ).optional(),
+    paymentHistory: previewTableSchema(
+      z.object({
+        paymentDate: z.string().nullable(),
+        amount: z.number().nullable(),
+        counterparty: z.string().nullable(),
+        reference: z.string().nullable(),
+      })
+    ).optional(),
+    worklogSummary: previewTableSchema(
+      z.object({
+        date: z.string().nullable(),
+        person: z.string().nullable(),
+        hours: z.number().nullable(),
+        description: z.string().nullable(),
+      })
+    ).optional(),
+    mainContract: z
+      .object({
+        fileName: z.string(),
+        format: z.enum(["xlsx", "xls", "csv", "tsv", "text", "pdf", "unknown"]),
+        size: z.number(),
+        placeholder: z.literal(true),
+      })
+      .optional(),
+  }),
+});
+
+export const tenantOnboardingRunbookRecordSchema = z.object({
+  baselineTenantLabel: z.string(),
+  baselineTenantSlug: z.string(),
+  blockerCount: z.number(),
+  createdAt: z.string(),
+  createdByName: z.string().nullable(),
+  createdByRole: z.string().nullable(),
+  createdByUserId: z.string().nullable(),
+  handoffNotes: z.string().nullable(),
+  id: z.string(),
+  latestDecisionAt: z.string().nullable(),
+  latestDecisionLabel: z.string().nullable(),
+  latestDecisionSummary: z.string().nullable(),
+  latestDecisionType: z.enum(["cutover_approved", "rollback", "warning_waiver"]).nullable(),
+  operatorNotes: z.string().nullable(),
+  readinessGeneratedAt: z.string(),
+  readinessOutcome: z.enum(["blocked", "guarded", "ready", "ready_with_warnings"]),
+  readinessOutcomeLabel: z.string(),
+  reviewGeneratedAt: z.string(),
+  reviewOutcome: z.enum(["blocked", "guarded", "ready", "ready_with_warnings"]),
+  reviewOutcomeLabel: z.string(),
+  rollbackPlan: z.string().nullable(),
+  rolloutScope: z.string(),
+  status: tenantOnboardingStatusSchema,
+  statusLabel: z.string(),
+  summary: z.string(),
+  targetCutoverAt: z.string().nullable(),
+  targetTenantLabel: z.string().nullable(),
+  targetTenantSlug: z.string().nullable(),
+  templateVersion: z.string(),
+  updatedAt: z.string(),
+  updatedByUserId: z.string().nullable(),
+  warningCount: z.number(),
+  workspaceId: z.string(),
+});
+
+const tenantReadinessLinkViewSchema = z.object({
+  href: z.string(),
+  label: z.string(),
+});
+
+export const cutoverDecisionRecordSchema = z.object({
+  id: z.string(),
+  decisionType: z.enum(["cutover_approved", "rollback", "warning_waiver"]),
+  decisionLabel: z.string(),
+  summary: z.string(),
+  details: z.string().nullable(),
+  tenantSlug: z.string(),
+  workspaceId: z.string(),
+  warningId: z.string().nullable(),
+  warningLabel: z.string().nullable(),
+  readinessOutcome: z.enum(["blocked", "guarded", "ready", "ready_with_warnings"]),
+  readinessOutcomeLabel: z.string(),
+  readinessGeneratedAt: z.string(),
+  reviewOutcome: z.enum(["blocked", "guarded", "ready", "ready_with_warnings"]),
+  reviewOutcomeLabel: z.string(),
+  reviewGeneratedAt: z.string(),
+  createdAt: z.string(),
+  createdByUserId: z.string().nullable(),
+  createdByName: z.string().nullable(),
+  createdByRole: z.string().nullable(),
+});
+
+export const cutoverDecisionRegisterSchema = z.object({
+  entries: z.array(cutoverDecisionRecordSchema),
+  latestDecision: cutoverDecisionRecordSchema.nullable(),
+  summary: z.object({
+    approvals: z.number(),
+    latestDecisionAt: z.string().nullable(),
+    latestRollbackAt: z.string().nullable(),
+    latestWaiverAt: z.string().nullable(),
+    rollbacks: z.number(),
+    total: z.number(),
+    waivers: z.number(),
+  }),
+});
+
+export const tenantOnboardingOverviewSchema = z.object({
+  accessProfile: z.object({
+    organizationSlug: z.string(),
+    role: z.enum(["EXEC", "PM", "OPS", "FINANCE", "MEMBER"]),
+    workspaceId: z.enum(["executive", "delivery", "strategy"]),
+  }),
+  currentReadiness: z.object({
+    generatedAt: z.string(),
+    outcome: z.enum(["blocked", "guarded", "ready", "ready_with_warnings"]),
+    outcomeLabel: z.string(),
+    posture: z.object({
+      liveMutationAllowed: z.boolean(),
+      stage: z.enum(["open", "observe", "delivery", "controlled"]),
+      stageLabel: z.string(),
+      tenantSlug: z.string().nullable(),
+      writeWorkspaces: z.array(z.string()),
+    }),
+    summary: z.object({
+      blockers: z.number(),
+      warnings: z.number(),
+    }),
+    tenant: z.object({
+      label: z.string(),
+      slug: z.string(),
+      source: z.enum(["access_profile", "default", "pilot_control"]),
+    }),
+  }),
+  currentReview: z.object({
+    artifact: z.object({
+      fileName: z.string(),
+      format: z.literal("markdown"),
+    }),
+    generatedAt: z.string(),
+    outcome: z.enum(["blocked", "guarded", "ready", "ready_with_warnings"]),
+    outcomeLabel: z.string(),
+    summary: z.object({
+      blockedSections: z.number(),
+      openExceptions: z.number(),
+      openFeedback: z.number(),
+      warningSections: z.number(),
+    }),
+  }),
+  generatedAt: z.string(),
+  latestDecision: cutoverDecisionRecordSchema.nullable(),
+  latestRunbook: tenantOnboardingRunbookRecordSchema.nullable(),
+  persistenceAvailable: z.boolean(),
+  runbooks: z.array(tenantOnboardingRunbookRecordSchema),
+  summary: z.object({
+    completed: z.number(),
+    draft: z.number(),
+    prepared: z.number(),
+    scheduled: z.number(),
+    total: z.number(),
+  }),
+  template: z.object({
+    intro: z.string(),
+    items: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        links: z.array(tenantReadinessLinkViewSchema),
+        state: z.enum(["blocked", "ready", "warning"]),
+        summary: z.string(),
+        value: z.string(),
+      })
+    ),
+    version: z.string(),
+  }),
+});
+
+const taskDependencyTaskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.string(),
+  dueDate: z.string(),
+});
+
+const taskDependencyEdgeSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  isBlocking: z.boolean().optional(),
+  isBlockedByCurrentTask: z.boolean().optional(),
+  task: taskDependencyTaskSchema,
+});
+
+export const taskDependenciesResponseSchema = z.object({
+  summary: z
+    .object({
+      dependencyCount: z.number(),
+      dependentCount: z.number(),
+      blockingDependencyCount: z.number(),
+      downstreamImpactCount: z.number(),
+      earliestBlockingDueDate: z.string().nullable(),
+    })
+    .optional(),
+  dependencies: z.array(taskDependencyEdgeSchema),
+  dependents: z.array(taskDependencyEdgeSchema),
+});
+
+export const projectTasksArrayResponseSchema = z.array(apiTaskSchema);
+
+export const yandexDiskInfoResponseSchema = z.object({
+  used_space: z.number(),
+  total_space: z.number(),
+});
+
+export const timeEntryResponseSchema = z.object({
+  id: z.string(),
+  startTime: z.string(),
+  endTime: z.string().nullable().optional(),
+  duration: z.number().nullable().optional(),
+  taskId: z.string().optional(),
+  description: z.string().nullable().optional(),
+  billable: z.boolean().optional(),
 });
 
 export type ParsedAIChatResponse = z.infer<typeof aiChatResponseSchema>;

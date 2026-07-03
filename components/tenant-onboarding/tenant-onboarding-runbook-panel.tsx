@@ -5,11 +5,16 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type {
   TenantOnboardingOverview,
   TenantOnboardingRunbookRecord,
   TenantOnboardingRunbookStatus,
 } from "@/lib/tenant-onboarding";
+import {
+  tenantOnboardingOverviewSchema,
+  tenantOnboardingRunbookRecordSchema,
+} from "@/lib/validators/client-api-responses";
 
 import {
   createEditorStateFromRunbook,
@@ -40,13 +45,10 @@ export function TenantOnboardingRunbookPanel({
       const response = await fetch("/api/tenant-onboarding", {
         cache: "no-store",
       });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to load tenant onboarding.");
-      }
-
-      const nextOverview = payload as TenantOnboardingOverview;
+      const nextOverview = await parseApiResponse(response, tenantOnboardingOverviewSchema, {
+        errorMessage: "Failed to load tenant onboarding.",
+        invalidShapeMessage: "Invalid tenant onboarding overview response.",
+      });
       setOverview(nextOverview);
       setError(null);
 
@@ -100,13 +102,12 @@ export function TenantOnboardingRunbookPanel({
           body: JSON.stringify(requestBody),
         }
       );
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, tenantOnboardingRunbookRecordSchema, {
+        errorMessage: "Failed to save tenant onboarding runbook.",
+        invalidShapeMessage: "Invalid tenant onboarding runbook response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to save tenant onboarding runbook.");
-      }
-
-      const saved = payload as TenantOnboardingRunbookRecord;
+      const saved = payload;
       setEditingId(saved.id);
       setEditor(createEditorStateFromRunbook(saved));
       setError(null);

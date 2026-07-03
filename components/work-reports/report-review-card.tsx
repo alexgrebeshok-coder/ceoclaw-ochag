@@ -10,8 +10,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type { VideoFactView } from "@/lib/video-facts/types";
 import type { WorkReportMemberOption, WorkReportView } from "@/lib/work-reports/types";
+import { workReportViewSchema } from "@/lib/validators/client-api-responses";
 
 function statusVariant(status: WorkReportView["status"]) {
   switch (status) {
@@ -144,26 +146,13 @@ export function ReportReviewCard({
           reviewComment: reviewComment.trim().length > 0 ? reviewComment : null,
         }),
       });
-      const payload = (await response.json()) as
-        | WorkReportView
-        | {
-            error?: {
-              message?: string;
-            };
-          };
+      const payload = await parseApiResponse(response, workReportViewSchema, {
+        errorMessage: "Не удалось выполнить review action.",
+        invalidShapeMessage: "Invalid work report review response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(
-          "error" in payload && payload.error?.message
-            ? payload.error.message
-            : "Не удалось выполнить review action."
-        );
-      }
-
-      const nextStatus =
-        "status" in payload ? payload.status : decision === "approve" ? "approved" : "rejected";
       setMessage(
-        nextStatus === "approved"
+        payload.status === "approved"
           ? "Отчёт подтверждён. Теперь его можно отправить в Action Pilot ниже."
           : "Отчёт отклонён. Исправьте данные и верните его в submitted, чтобы открыть review заново."
       );

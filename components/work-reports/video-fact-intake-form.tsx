@@ -8,7 +8,9 @@ import { usePlatformPermission } from "@/lib/hooks/use-platform-permission";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type { WorkReportView } from "@/lib/work-reports/types";
+import { videoFactViewSchema } from "@/lib/validators/client-api-responses";
 
 const observationOptions = [
   { value: "progress_visible", label: "Progress visible" },
@@ -68,20 +70,13 @@ export function VideoFactIntakeForm({
         body: JSON.stringify(payload),
       });
 
-      const data = (await response.json()) as
-        | { title?: string; verificationStatus?: string }
-        | { error?: { message?: string } };
-
-      if (!response.ok) {
-        throw new Error(
-          "error" in data && data.error?.message
-            ? data.error.message
-            : "Не удалось зарегистрировать video fact."
-        );
-      }
+      const data = await parseApiResponse(response, videoFactViewSchema, {
+        errorMessage: "Не удалось зарегистрировать video fact.",
+        invalidShapeMessage: "Invalid video fact create response.",
+      });
 
       setMessage(
-        `Visual fact ${"title" in data && data.title ? `«${data.title}»` : ""} сохранён со статусом ${"verificationStatus" in data ? data.verificationStatus : "observed"}.`
+        `Visual fact ${data.title ? `«${data.title}»` : ""} сохранён со статусом ${data.verificationStatus}.`
       );
       router.refresh();
     } catch (submissionError) {

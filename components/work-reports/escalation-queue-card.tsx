@@ -6,9 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type { EscalationListResult, EscalationRecordView } from "@/lib/escalations";
 import type { DerivedSyncStatus } from "@/lib/sync-state";
 import type { WorkReportMemberOption } from "@/lib/work-reports/types";
+import { escalationListResultSchema } from "@/lib/validators/client-api-responses";
 
 function urgencyVariant(urgency: EscalationRecordView["urgency"]) {
   switch (urgency) {
@@ -135,13 +137,12 @@ export function EscalationQueueCard({
     const response = await fetch("/api/escalations?limit=8", {
       cache: "no-store",
     });
-    const payload = await response.json();
+    const payload = await parseApiResponse(response, escalationListResultSchema, {
+      errorMessage: "Не удалось обновить escalation queue.",
+      invalidShapeMessage: "Invalid escalation list response.",
+    });
 
-    if (!response.ok) {
-      throw new Error(payload?.error?.message ?? "Не удалось обновить escalation queue.");
-    }
-
-    setQueue(payload as EscalationListResult);
+    setQueue(payload);
   };
 
   const refreshQueue = async () => {
@@ -153,13 +154,12 @@ export function EscalationQueueCard({
         method: "POST",
         cache: "no-store",
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, escalationListResultSchema, {
+        errorMessage: "Не удалось синхронизировать escalation queue.",
+        invalidShapeMessage: "Invalid escalation sync response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось синхронизировать escalation queue.");
-      }
-
-      setQueue(payload as EscalationListResult);
+      setQueue(payload);
     } catch (refreshError) {
       setError(
         refreshError instanceof Error

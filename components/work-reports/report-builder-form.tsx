@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea, fieldStyles } from "@/components/ui/field";
 import { VoiceFillButton } from "@/components/work-reports/voice-fill-button";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type {
   WorkReportMemberOption,
   WorkReportProjectOption,
 } from "@/lib/work-reports/types";
+import { createWorkReportResponseSchema } from "@/lib/validators/client-api-responses";
 
 export function ReportBuilderForm({
   members,
@@ -71,21 +73,12 @@ export function ReportBuilderForm({
         body: JSON.stringify(payload),
       });
 
-      const data = (await response.json()) as
-        | { reportNumber?: string }
-        | { error?: { message?: string } };
+      const data = await parseApiResponse(response, createWorkReportResponseSchema, {
+        errorMessage: "Не удалось создать отчёт.",
+        invalidShapeMessage: "Invalid work report create response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(
-          "error" in data && data.error?.message
-            ? data.error.message
-            : "Не удалось создать отчёт."
-        );
-      }
-
-      setMessage(
-        `Отчёт ${"reportNumber" in data && data.reportNumber ? data.reportNumber : ""} создан и отправлен на review.`
-      );
+      setMessage(`Отчёт ${data.reportNumber} создан и отправлен на review.`);
       setFormKey((current) => current + 1);
       router.refresh();
     } catch (submissionError) {

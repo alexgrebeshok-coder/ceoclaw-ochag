@@ -309,6 +309,7 @@ export function useWorkReportActionPilotController({
         throw new Error(nestedMessage ?? "Не удалось экспортировать signal packet.");
       }
 
+      // Success body is binary (markdown/json file); JSON schema applies only to error responses.
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition") ?? "";
       const match = /filename=\"([^\"]+)\"/.exec(disposition);

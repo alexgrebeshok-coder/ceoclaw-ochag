@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import type { z } from "zod";
-import useSWR, { mutate, useSWRConfig, type KeyedMutator } from "swr";
+import useSWR, { mutate, useSWRConfig, type KeyedMutator, type MutatorCallback } from "swr";
 
 import { api, createApiFetcher, isAuthApiError } from "@/lib/client/api-error";
 import {
@@ -42,6 +42,18 @@ type ProjectsListResponse = z.infer<typeof projectsListResponseSchema>;
 type TasksListResponse = z.infer<typeof tasksListResponseSchema>;
 type TeamListResponse = z.infer<typeof teamListResponseSchema>;
 type RisksListResponse = z.infer<typeof risksListResponseSchema>;
+
+function createStaticMutator<T>(getData: () => T): KeyedMutator<T> {
+  return async (update?, _options?) => {
+    if (typeof update === "function") {
+      return (update as MutatorCallback<T>)(getData());
+    }
+    if (update !== undefined) {
+      return update;
+    }
+    return getData();
+  };
+}
 
 function buildQuery(filters?: Record<string, string | undefined>): string {
   const params = new URLSearchParams();
@@ -87,13 +99,19 @@ export function useProjects(filters?: { status?: string; direction?: string }): 
         : (data?.projects ?? []).map((project) => normalizeProject(project as unknown as ApiProject)),
     [data, demoProjects, isDemoWorkspace]
   );
-  const demoMutate = useCallback(async () => ({ projects: demoProjects }), [demoProjects]);
+  const demoMutate = useMemo(
+    () =>
+      createStaticMutator<ProjectsListResponse>(() => ({
+        projects: demoProjects as ProjectsListResponse["projects"],
+      })),
+    [demoProjects]
+  );
 
   return {
     projects,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as KeyedMutator<ProjectsListResponse>) : boundMutate,
+    mutate: isDemoWorkspace ? demoMutate : boundMutate,
   };
 }
 
@@ -131,13 +149,19 @@ export function useTasks(filters?: {
     () => (isDemoWorkspace ? demoTasks.map(normalizeTask) : data?.tasks?.map(normalizeTask) ?? []),
     [data, demoTasks, isDemoWorkspace]
   );
-  const demoMutate = useCallback(async () => ({ tasks: demoTasks }), [demoTasks]);
+  const demoMutate = useMemo(
+    () =>
+      createStaticMutator<TasksListResponse>(() => ({
+        tasks: demoTasks as TasksListResponse["tasks"],
+      })),
+    [demoTasks]
+  );
 
   return {
     tasks,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<TasksListResponse>) : boundMutate,
+    mutate: isDemoWorkspace ? demoMutate : boundMutate,
   };
 }
 
@@ -162,13 +186,19 @@ export function useTeam(): {
     () => (isDemoWorkspace ? demoTeam.map(normalizeTeamMember) : data?.team?.map(normalizeTeamMember) ?? []),
     [data, demoTeam, isDemoWorkspace]
   );
-  const demoMutate = useCallback(async () => ({ team: demoTeam }), [demoTeam]);
+  const demoMutate = useMemo(
+    () =>
+      createStaticMutator<TeamListResponse>(() => ({
+        team: demoTeam as TeamListResponse["team"],
+      })),
+    [demoTeam]
+  );
 
   return {
     team,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<TeamListResponse>) : boundMutate,
+    mutate: isDemoWorkspace ? demoMutate : boundMutate,
   };
 }
 
@@ -199,13 +229,19 @@ export function useRisks(filters?: { projectId?: string; status?: string }): {
     () => (isDemoWorkspace ? demoRisks.map(normalizeRisk) : response?.risks?.map(normalizeRisk) ?? []),
     [demoRisks, isDemoWorkspace, response]
   );
-  const demoMutate = useCallback(async () => ({ risks: demoRisks }), [demoRisks]);
+  const demoMutate = useMemo(
+    () =>
+      createStaticMutator<RisksListResponse>(() => ({
+        risks: demoRisks as RisksListResponse["risks"],
+      })),
+    [demoRisks]
+  );
 
   return {
     risks,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<RisksListResponse>) : boundMutate,
+    mutate: isDemoWorkspace ? demoMutate : boundMutate,
   };
 }
 
@@ -263,7 +299,7 @@ export function useDashboardSnapshot(): {
       dedupingInterval: 5000,
     }
   );
-  const demoMutate = useCallback(async () => demoDashboardState, []);
+  const demoMutate = useMemo(() => createStaticMutator(() => demoDashboardState), []);
 
   return {
     projects: isDemoWorkspace ? demoDashboardState.projects : data?.projects ?? [],
@@ -275,8 +311,8 @@ export function useDashboardSnapshot(): {
     dashboard: isDemoWorkspace ? demoDashboardState : data,
     isLoading: isDemoWorkspace ? false : isLoading,
     error: isDemoWorkspace ? undefined : error,
-    mutate: isDemoWorkspace ? (demoMutate as MutateFn<ReturnType<typeof buildDashboardStateFromApi>>) : boundMutate,
-    retry: isDemoWorkspace ? (demoMutate as MutateFn<ReturnType<typeof buildDashboardStateFromApi>>) : boundMutate,
+    mutate: isDemoWorkspace ? demoMutate : boundMutate,
+    retry: isDemoWorkspace ? demoMutate : boundMutate,
   };
 }
 

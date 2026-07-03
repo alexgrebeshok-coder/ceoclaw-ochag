@@ -26,9 +26,11 @@ import {
   aiChatGetResponseSchema,
   aiProviderRegistryEntrySchema,
   aiSettingsResponseSchema,
+  aiStoredConversationSchema,
+  aiSseEventSchema,
+  aiStreamDoneEventSchema,
   apiErrorPayloadSchema,
 } from "@/lib/validators/client-api-responses";
-import { z } from "zod";
 
 type ConversationKey = string;
 
@@ -88,13 +90,9 @@ interface AIContextValue {
   usageSummary: AIWorkspaceUsageSummary;
 }
 
-interface AIStreamDonePayload {
-  conversation?: AIStoredConversation;
-  model?: string;
-  provider?: string;
-  response?: string;
-  usage?: AIUsageTotals;
-}
+import { z } from "zod";
+
+type AIStreamDonePayload = z.infer<typeof aiStreamDoneEventSchema>;
 
 const AIContext = createContext<AIContextValue | null>(null);
 
@@ -122,11 +120,8 @@ function readProviderRegistry(value: unknown): AIProviderRegistryEntry[] {
 }
 
 function readStoredConversation(value: unknown): AIStoredConversation | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-
-  return value as AIStoredConversation;
+  const parsed = aiStoredConversationSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 function toClientConversation(
@@ -160,7 +155,9 @@ function parseSseEvent(raw: string) {
   }
 
   try {
-    return JSON.parse(normalized) as Record<string, unknown>;
+    const json: unknown = JSON.parse(normalized);
+    const parsed = aiSseEventSchema.safeParse(json);
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -198,15 +195,15 @@ async function streamChatResponse(
         continue;
       }
 
-      if (payload.type === "token" && typeof payload.content === "string") {
+      if (payload.type === "token") {
         handlers.onToken(payload.content);
       }
 
       if (payload.type === "done") {
-        handlers.onDone(payload as unknown as AIStreamDonePayload);
+        handlers.onDone(payload);
       }
 
-      if (payload.type === "error" && typeof payload.message === "string") {
+      if (payload.type === "error") {
         handlers.onError(payload.message);
       }
     }
@@ -257,9 +254,9 @@ export function AIContextProvider({ children }: { children: ReactNode }) {
           invalidShapeMessage: "Invalid AI settings response.",
         });
       setProviderRegistry(readProviderRegistry(payload.providers));
-      setSettings((payload.settings ?? null) as AIUserChatSettings | null);
+      setSettings(payload.settings ?? null);
       if (payload.usage) {
-        setUsageSummary(payload.usage as unknown as AIWorkspaceUsageSummary);
+        setUsageSummary(payload.usage);
       }
     } catch (error) {
       toast.error(
@@ -304,9 +301,9 @@ export function AIContextProvider({ children }: { children: ReactNode }) {
             invalidShapeMessage: "Invalid AI settings response.",
           });
         setProviderRegistry(readProviderRegistry(payload.providers));
-        setSettings((payload.settings ?? null) as AIUserChatSettings | null);
+        setSettings(payload.settings ?? null);
         if (payload.usage) {
-          setUsageSummary(payload.usage as unknown as AIWorkspaceUsageSummary);
+          setUsageSummary(payload.usage);
         }
       } catch (error) {
         toast.error(

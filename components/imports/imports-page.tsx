@@ -9,10 +9,15 @@ import { ImportRunsTable } from "@/components/imports/import-runs-table";
 import { ImportsOverviewCard } from "@/components/imports/imports-overview-card";
 import { ImportSourceForm } from "@/components/imports/import-source-form";
 import { buttonVariants } from "@/components/ui/button";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type {
   ProjectImportPreviewResult,
   ProjectImportValidationResult,
 } from "@/lib/import/types";
+import {
+  projectImportPreviewResultSchema,
+  projectImportValidationResultSchema,
+} from "@/lib/validators/client-api-responses";
 
 const backendEndpoints = [
   {
@@ -64,19 +69,14 @@ export function ImportsPage() {
         body: formData,
       });
 
-      const payload = (await response.json()) as
-        | ImportResult
-        | { error?: { message?: string } };
-
-      if (!response.ok) {
-        throw new Error(
-          "error" in payload && payload.error?.message
-            ? payload.error.message
-            : "Не удалось обработать импорт."
-        );
-      }
-
-      const nextResult = payload as ImportResult;
+      const nextResult: ImportResult = await parseApiResponse(
+        response,
+        mode === "preview" ? projectImportPreviewResultSchema : projectImportValidationResultSchema,
+        {
+          errorMessage: "Не удалось обработать импорт.",
+          invalidShapeMessage: "Invalid import response.",
+        }
+      );
       setResult(nextResult);
 
       if (isPreviewResult(nextResult)) {
