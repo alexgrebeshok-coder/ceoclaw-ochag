@@ -5,7 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
+import {
+  emailBriefDeliveryResponseSchema,
+  type ParsedEmailBriefDeliveryResponse,
+} from "@/lib/validators/client-api-responses";
 
 type DeliveryScope = "portfolio" | "project";
 type DeliveryLocale = "ru" | "en";
@@ -44,21 +49,6 @@ function createDeliveryKey() {
   return `email-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-interface DeliveryResponse {
-  scope: DeliveryScope;
-  locale: DeliveryLocale;
-  recipient: string | null;
-  headline: string;
-  delivered: boolean;
-  dryRun: boolean;
-  subject: string;
-  previewText: string;
-  bodyText: string;
-  messageId?: string;
-  replayed?: boolean;
-  ledger?: BriefDeliveryLedgerRecord | null;
-}
-
 export function EmailBriefDeliveryPanel({
   projectOptions,
 }: {
@@ -68,7 +58,7 @@ export function EmailBriefDeliveryPanel({
   const [projectId, setProjectId] = useState(projectOptions[0]?.id ?? "");
   const [locale, setLocale] = useState<DeliveryLocale>("ru");
   const [recipient, setRecipient] = useState("");
-  const [result, setResult] = useState<DeliveryResponse | null>(null);
+  const [result, setResult] = useState<ParsedEmailBriefDeliveryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -129,12 +119,11 @@ export function EmailBriefDeliveryPanel({
         }),
       });
 
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to deliver email brief.");
-      }
+      const payload = await parseApiResponse(response, emailBriefDeliveryResponseSchema, {
+        errorMessage: "Failed to deliver email brief.",
+      });
 
-      setResult(payload as DeliveryResponse);
+      setResult(payload);
     } catch (submissionError) {
       setError(
         submissionError instanceof Error

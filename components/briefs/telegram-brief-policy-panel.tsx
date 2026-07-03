@@ -5,6 +5,12 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import {
+  telegramBriefPoliciesListResponseSchema,
+  telegramBriefPolicyRecordSchema,
+  type ParsedTelegramBriefPolicyRecord,
+} from "@/lib/validators/client-api-responses";
 
 type DeliveryScope = "portfolio" | "project";
 type DeliveryLocale = "ru" | "en";
@@ -15,29 +21,12 @@ interface ProjectOption {
   name: string;
 }
 
-interface PolicyRecord {
-  id: string;
-  scope: DeliveryScope;
-  projectId: string | null;
-  projectName: string | null;
-  locale: DeliveryLocale;
-  chatId: string | null;
-  cadence: DeliveryCadence;
-  timezone: string;
-  deliveryHour: number;
-  active: boolean;
-  lastAttemptAt: string | null;
-  lastDeliveredAt: string | null;
-  lastMessageId: number | null;
-  lastError: string | null;
-}
-
 export function TelegramBriefPolicyPanel({
   projectOptions,
 }: {
   projectOptions: ProjectOption[];
 }) {
-  const [policies, setPolicies] = useState<PolicyRecord[]>([]);
+  const [policies, setPolicies] = useState<ParsedTelegramBriefPolicyRecord[]>([]);
   const [scope, setScope] = useState<DeliveryScope>("portfolio");
   const [projectId, setProjectId] = useState(projectOptions[0]?.id ?? "");
   const [locale, setLocale] = useState<DeliveryLocale>("ru");
@@ -73,13 +62,11 @@ export function TelegramBriefPolicyPanel({
       const response = await fetch("/api/connectors/telegram/briefs/policies", {
         cache: "no-store",
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, telegramBriefPoliciesListResponseSchema, {
+        errorMessage: "Не удалось загрузить правила доставки в Telegram.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось загрузить правила доставки в Telegram.");
-      }
-
-      setPolicies((payload.policies ?? []) as PolicyRecord[]);
+      setPolicies(payload.policies);
       setError(null);
     } catch (loadingError) {
       setError(
@@ -131,7 +118,7 @@ export function TelegramBriefPolicyPanel({
     }
   }
 
-  async function togglePolicy(policy: PolicyRecord) {
+  async function togglePolicy(policy: ParsedTelegramBriefPolicyRecord) {
     setTogglingPolicyId(policy.id);
 
     try {
@@ -145,13 +132,12 @@ export function TelegramBriefPolicyPanel({
         }),
       });
 
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось обновить правило доставки в Telegram.");
-      }
+      const payload = await parseApiResponse(response, telegramBriefPolicyRecordSchema, {
+        errorMessage: "Не удалось обновить правило доставки в Telegram.",
+      });
 
       setPolicies((current) =>
-        current.map((entry) => (entry.id === policy.id ? (payload as PolicyRecord) : entry))
+        current.map((entry) => (entry.id === policy.id ? payload : entry))
       );
       setError(null);
     } catch (toggleError) {
@@ -347,7 +333,7 @@ export function TelegramBriefPolicyPanel({
   );
 }
 
-function formatPolicySchedule(policy: PolicyRecord) {
+function formatPolicySchedule(policy: ParsedTelegramBriefPolicyRecord) {
   const hourLabel = `${String(policy.deliveryHour).padStart(2, "0")}:00`;
   if (policy.cadence === "weekdays") {
     return `Будни в ${hourLabel} ${policy.timezone}`;

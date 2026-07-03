@@ -12,8 +12,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type { EvidenceAnalysisResult, EvidenceListResult } from "@/lib/evidence";
 import { usePlatformPermission } from "@/lib/hooks/use-platform-permission";
+import {
+  evidenceAnalysisResultSchema,
+  evidenceListResultSchema,
+} from "@/lib/validators/client-api-responses";
 
 import { EvidenceLedgerDetailPanel } from "./evidence-ledger-card-detail-panel";
 import { EvidenceLedgerRecordList } from "./evidence-ledger-card-record-list";
@@ -105,13 +110,11 @@ export function EvidenceLedgerCard({
         method: "POST",
         cache: "no-store",
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, evidenceListResultSchema, {
+        errorMessage: "Не удалось синхронизировать evidence ledger.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось синхронизировать evidence ledger.");
-      }
-
-      setEvidence(payload as EvidenceListResult);
+      setEvidence(payload);
     } catch (syncError) {
       setError(
         syncError instanceof Error
@@ -143,15 +146,13 @@ export function EvidenceLedgerCard({
         cache: "no-store",
         body: JSON.stringify({ recordId }),
       });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to analyze evidence.");
-      }
+      const payload = await parseApiResponse(response, evidenceAnalysisResultSchema, {
+        errorMessage: "Failed to analyze evidence.",
+      });
 
       setAnalysisByRecordId((current) => ({
         ...current,
-        [recordId]: payload as EvidenceAnalysisResult,
+        [recordId]: payload,
       }));
     } catch (analysisError) {
       setAnalysisErrorByRecordId((current) => ({

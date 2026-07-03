@@ -5,11 +5,13 @@ import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import { usePlatformPermission } from "@/lib/hooks/use-platform-permission";
 import type {
   ReconciliationCasefileListResult,
   ReconciliationCasefileView,
 } from "@/lib/enterprise-truth";
+import { reconciliationCasefileListResultSchema } from "@/lib/validators/client-api-responses";
 import type { DerivedSyncStatus } from "@/lib/sync-state";
 
 function truthVariant(status: ReconciliationCasefileView["truthStatus"]) {
@@ -106,15 +108,11 @@ export function ReconciliationCasefilesCard({
         method: "POST",
         cache: "no-store",
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, reconciliationCasefileListResultSchema, {
+        errorMessage: "Не удалось синхронизировать reconciliation casefiles.",
+      });
 
-      if (!response.ok) {
-        throw new Error(
-          payload?.error?.message ?? "Не удалось синхронизировать reconciliation casefiles."
-        );
-      }
-
-      setResult(payload as ReconciliationCasefileListResult);
+      setResult(payload);
     } catch (syncError) {
       setError(
         syncError instanceof Error

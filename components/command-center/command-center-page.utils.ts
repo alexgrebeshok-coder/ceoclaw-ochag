@@ -1,4 +1,9 @@
 import type { ExceptionInboxItem, ExceptionInboxResult } from "@/lib/command-center";
+import { parseJsonValue } from "@/lib/client/parse-api-response";
+import {
+  exceptionInboxResultSchema,
+  type ParsedExceptionInboxResult,
+} from "@/lib/validators/client-api-responses";
 
 export const expectedEndpoints = [
   {
@@ -170,7 +175,7 @@ export function translateSyncStatus(status: string) {
 }
 
 export type ExceptionInboxFetchResult =
-  | { ok: true; inbox: ExceptionInboxResult }
+  | { ok: true; inbox: ParsedExceptionInboxResult }
   | { ok: false; message: string };
 
 export async function fetchExceptionInbox(
@@ -189,7 +194,12 @@ export async function fetchExceptionInbox(
       };
     }
 
-    return { ok: true, inbox: payload as ExceptionInboxResult };
+    return {
+      ok: true,
+      inbox: parseJsonValue(payload, exceptionInboxResultSchema, {
+        invalidShapeMessage: "Не удалось обновить exception inbox.",
+      }),
+    };
   } catch {
     return { ok: false, message: "Не удалось обновить exception inbox." };
   }

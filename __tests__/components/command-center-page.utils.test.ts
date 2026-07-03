@@ -4,7 +4,26 @@ import { fetchExceptionInbox } from "@/components/command-center/command-center-
 
 describe("fetchExceptionInbox", () => {
   it("returns inbox payload when response is ok", async () => {
-    const inbox = { items: [], sync: { escalation: { status: "idle" } } };
+    const inbox = {
+      syncedAt: null,
+      summary: {
+        total: 0,
+        open: 0,
+        acknowledged: 0,
+        resolved: 0,
+        critical: 0,
+        high: 0,
+        assigned: 0,
+        unassigned: 0,
+        escalations: 0,
+        reconciliation: 0,
+      },
+      items: [],
+      sync: {
+        escalations: null,
+        reconciliation: null,
+      },
+    };
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify(inbox), { status: 200 })
     );

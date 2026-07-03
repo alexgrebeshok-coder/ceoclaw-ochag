@@ -5,7 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
+import {
+  telegramBriefDeliveryResponseSchema,
+  type ParsedTelegramBriefDeliveryResponse,
+} from "@/lib/validators/client-api-responses";
 
 type DeliveryScope = "portfolio" | "project";
 type DeliveryLocale = "ru" | "en";
@@ -44,19 +49,6 @@ function createDeliveryKey() {
   return `telegram-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-interface DeliveryResponse {
-  scope: DeliveryScope;
-  locale: DeliveryLocale;
-  chatId: string | null;
-  headline: string;
-  delivered: boolean;
-  dryRun: boolean;
-  messageText: string;
-  messageId?: number;
-  replayed?: boolean;
-  ledger?: BriefDeliveryLedgerRecord | null;
-}
-
 export function TelegramBriefDeliveryPanel({
   projectOptions,
 }: {
@@ -66,7 +58,7 @@ export function TelegramBriefDeliveryPanel({
   const [projectId, setProjectId] = useState(projectOptions[0]?.id ?? "");
   const [locale, setLocale] = useState<DeliveryLocale>("ru");
   const [chatId, setChatId] = useState("");
-  const [result, setResult] = useState<DeliveryResponse | null>(null);
+  const [result, setResult] = useState<ParsedTelegramBriefDeliveryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -127,12 +119,11 @@ export function TelegramBriefDeliveryPanel({
         }),
       });
 
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to deliver Telegram brief.");
-      }
+      const payload = await parseApiResponse(response, telegramBriefDeliveryResponseSchema, {
+        errorMessage: "Failed to deliver Telegram brief.",
+      });
 
-      setResult(payload as DeliveryResponse);
+      setResult(payload);
     } catch (submissionError) {
       setError(
         submissionError instanceof Error

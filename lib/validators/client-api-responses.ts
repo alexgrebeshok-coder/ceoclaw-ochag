@@ -82,11 +82,6 @@ export const notificationsListSchema = z.object({
   unreadCount: z.number(),
 });
 
-export const pilotReviewDeliveryStateSchema = z.object({
-  policies: z.array(z.record(z.string(), z.unknown())).optional(),
-  history: z.array(z.record(z.string(), z.unknown())).optional(),
-});
-
 const apiTeamMemberSchema = z
   .object({
     id: z.string(),
@@ -1021,6 +1016,328 @@ export const briefDeliveryLedgerRecordSchema = z.object({
   updatedAt: z.string(),
 });
 
+const jsonMetadataValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
+
+export const derivedSyncCheckpointViewSchema = z.object({
+  key: z.string(),
+  status: z.enum(["idle", "running", "success", "error"]),
+  lastStartedAt: z.string().nullable(),
+  lastCompletedAt: z.string().nullable(),
+  lastSuccessAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+  lastResultCount: z.number().nullable(),
+  metadata: z.record(z.string(), jsonMetadataValueSchema),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const briefDeliveryScopeSchema = z.enum(["portfolio", "project"]);
+export const briefLocaleSchema = z.enum(["ru", "en"]);
+
+export const telegramBriefDeliveryResponseSchema = z.object({
+  scope: briefDeliveryScopeSchema,
+  locale: briefLocaleSchema,
+  chatId: z.string().nullable(),
+  headline: z.string(),
+  delivered: z.boolean(),
+  dryRun: z.boolean(),
+  messageText: z.string(),
+  messageId: z.number().optional(),
+  replayed: z.boolean().optional(),
+  ledger: briefDeliveryLedgerRecordSchema.nullable().optional(),
+});
+
+export const emailBriefDeliveryResponseSchema = z.object({
+  scope: briefDeliveryScopeSchema,
+  locale: briefLocaleSchema,
+  recipient: z.string().nullable(),
+  headline: z.string(),
+  delivered: z.boolean(),
+  dryRun: z.boolean(),
+  subject: z.string(),
+  previewText: z.string(),
+  bodyText: z.string(),
+  messageId: z.string().optional(),
+  replayed: z.boolean().optional(),
+  ledger: briefDeliveryLedgerRecordSchema.nullable().optional(),
+});
+
+export const telegramBriefPolicyRecordSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  scope: briefDeliveryScopeSchema,
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  locale: briefLocaleSchema,
+  chatId: z.string().nullable(),
+  cadence: z.enum(["daily", "weekdays"]),
+  timezone: z.string(),
+  deliveryHour: z.number(),
+  active: z.boolean(),
+  createdByUserId: z.string().nullable(),
+  updatedByUserId: z.string().nullable(),
+  lastAttemptAt: z.string().nullable(),
+  lastDeliveredAt: z.string().nullable(),
+  lastMessageId: z.number().nullable(),
+  lastError: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const telegramBriefPoliciesListResponseSchema = z.object({
+  policies: z.array(telegramBriefPolicyRecordSchema),
+});
+
+export const exceptionInboxOwnerViewSchema = z.object({
+  id: z.string().nullable(),
+  mode: z.enum(["assigned", "suggested", "unassigned"]),
+  name: z.string(),
+  role: z.string().nullable(),
+});
+
+export const exceptionInboxLinkViewSchema = z.object({
+  href: z.string(),
+  label: z.string(),
+});
+
+export const exceptionInboxItemSchema = z.object({
+  id: z.string(),
+  sourceId: z.string(),
+  layer: z.enum(["escalation", "reconciliation"]),
+  title: z.string(),
+  summary: z.string().nullable(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  urgency: z.enum(["critical", "high", "medium", "low"]),
+  status: z.enum(["open", "acknowledged", "resolved"]),
+  owner: exceptionInboxOwnerViewSchema,
+  sourceLabel: z.string(),
+  sourceState: z.string(),
+  nextAction: z.string(),
+  observedAt: z.string(),
+  links: z.array(exceptionInboxLinkViewSchema),
+});
+
+export const exceptionInboxSummarySchema = z.object({
+  total: z.number(),
+  open: z.number(),
+  acknowledged: z.number(),
+  resolved: z.number(),
+  critical: z.number(),
+  high: z.number(),
+  assigned: z.number(),
+  unassigned: z.number(),
+  escalations: z.number(),
+  reconciliation: z.number(),
+});
+
+export const exceptionInboxResultSchema = z.object({
+  syncedAt: z.string().nullable(),
+  summary: exceptionInboxSummarySchema,
+  items: z.array(exceptionInboxItemSchema),
+  sync: z.object({
+    escalations: derivedSyncCheckpointViewSchema.nullable(),
+    reconciliation: derivedSyncCheckpointViewSchema.nullable(),
+  }),
+});
+
+export const evidenceVerificationStatusSchema = z.enum([
+  "reported",
+  "observed",
+  "verified",
+]);
+
+export const evidenceMetadataSchema = z.record(z.string(), jsonMetadataValueSchema);
+
+export const evidenceRecordViewSchema = z.object({
+  id: z.string(),
+  sourceType: z.string(),
+  sourceRef: z.string().nullable(),
+  entityType: z.string(),
+  entityRef: z.string(),
+  projectId: z.string().nullable(),
+  title: z.string(),
+  summary: z.string().nullable(),
+  observedAt: z.string(),
+  reportedAt: z.string().nullable(),
+  confidence: z.number(),
+  verificationStatus: evidenceVerificationStatusSchema,
+  metadata: evidenceMetadataSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const evidenceSummarySchema = z.object({
+  total: z.number(),
+  reported: z.number(),
+  observed: z.number(),
+  verified: z.number(),
+  averageConfidence: z.number().nullable(),
+  lastObservedAt: z.string().nullable(),
+});
+
+export const evidenceListResultSchema = z.object({
+  syncedAt: z.string().nullable(),
+  summary: evidenceSummarySchema,
+  records: z.array(evidenceRecordViewSchema),
+  sync: derivedSyncCheckpointViewSchema.nullable(),
+});
+
+export const evidenceAnalysisItemSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+
+export const evidenceFusionSourceViewSchema = z.object({
+  recordId: z.string(),
+  sourceType: z.string(),
+  entityType: z.string(),
+  entityRef: z.string(),
+  title: z.string(),
+  confidence: z.number(),
+  verificationStatus: evidenceVerificationStatusSchema,
+  observedAt: z.string(),
+  matchReasons: z.array(z.string()),
+});
+
+export const evidenceAnalysisMatchSchema = z.object({
+  confidence: z.number(),
+  explanation: z.string(),
+  id: z.string(),
+  reportId: z.string(),
+  sourceCount: z.number(),
+  verificationStatus: evidenceVerificationStatusSchema,
+});
+
+export const evidenceAnalysisResultSchema = z.object({
+  record: evidenceRecordViewSchema,
+  baseConfidence: z.number(),
+  finalConfidence: z.number(),
+  confidenceDelta: z.number(),
+  verificationStatus: evidenceVerificationStatusSchema,
+  justifications: z.array(evidenceAnalysisItemSchema),
+  gaps: z.array(evidenceAnalysisItemSchema),
+  anomalies: z.array(evidenceAnalysisItemSchema),
+  relatedSources: z.array(evidenceFusionSourceViewSchema),
+  fusedFact: evidenceAnalysisMatchSchema.nullable(),
+});
+
+export const reconciliationCaseFinanceViewSchema = z.object({
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  reportDate: z.string().nullable(),
+  variance: z.number().nullable(),
+  variancePercent: z.number().nullable(),
+  budgetDeltaStatus: z.string().nullable(),
+});
+
+export const reconciliationCaseFieldViewSchema = z.object({
+  reportCount: z.number(),
+  fusedFactCount: z.number(),
+  strongestVerificationStatus: z.union([
+    evidenceVerificationStatusSchema,
+    z.literal("none"),
+  ]),
+  latestObservedAt: z.string().nullable(),
+});
+
+export const reconciliationCaseTelemetryViewSchema = z.object({
+  entityRefs: z.array(z.string()),
+  equipmentIds: z.array(z.string()),
+  geofenceNames: z.array(z.string()),
+  latestObservedAt: z.string().nullable(),
+});
+
+export const reconciliationCasefileViewSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  caseType: z.enum(["project_case", "telemetry_gap"]),
+  truthStatus: z.enum(["corroborated", "contradictory", "partial"]),
+  resolutionStatus: z.enum(["open", "resolved"]),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  financeProjectId: z.string().nullable(),
+  title: z.string(),
+  explanation: z.string(),
+  reasonCodes: z.array(z.string()),
+  evidenceRecordIds: z.array(z.string()),
+  fusionFactIds: z.array(z.string()),
+  telemetryRefs: z.array(z.string()),
+  finance: reconciliationCaseFinanceViewSchema.nullable(),
+  field: reconciliationCaseFieldViewSchema.nullable(),
+  telemetry: reconciliationCaseTelemetryViewSchema.nullable(),
+  lastObservedAt: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const reconciliationCasefileSummarySchema = z.object({
+  total: z.number(),
+  open: z.number(),
+  resolved: z.number(),
+  corroborated: z.number(),
+  contradictory: z.number(),
+  partial: z.number(),
+  projectCases: z.number(),
+  telemetryGaps: z.number(),
+});
+
+export const reconciliationCasefileListResultSchema = z.object({
+  syncedAt: z.string().nullable(),
+  summary: reconciliationCasefileSummarySchema,
+  cases: z.array(reconciliationCasefileViewSchema),
+  sync: derivedSyncCheckpointViewSchema.nullable(),
+});
+
+export const pilotReviewDeliveryPolicyRecordSchema = z.object({
+  active: z.boolean(),
+  channel: z.literal("email"),
+  createdAt: z.string(),
+  createdByUserId: z.string().nullable(),
+  deliveryHour: z.number(),
+  deliveryWeekday: z.number(),
+  id: z.string(),
+  lastAttemptAt: z.string().nullable(),
+  lastDeliveredAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+  recipient: z.string().nullable(),
+  timezone: z.string(),
+  updatedAt: z.string(),
+  updatedByUserId: z.string().nullable(),
+  workspaceId: z.string(),
+});
+
+export const pilotReviewDeliveryPolicyExecutionResultSchema = z.object({
+  delivered: z.boolean(),
+  dryRun: z.boolean(),
+  error: z.string().optional(),
+  messageId: z.string().optional(),
+  policyId: z.string(),
+  reason: z.enum(["delivered", "failed", "inactive", "not_due", "previewed"]),
+  skipped: z.boolean(),
+});
+
+export const pilotReviewDeliveryPolicyExecutionSummarySchema = z.object({
+  checkedPolicies: z.number(),
+  deliveredPolicies: z.number(),
+  duePolicies: z.number(),
+  failedPolicies: z.number(),
+  previewPolicies: z.number(),
+  results: z.array(pilotReviewDeliveryPolicyExecutionResultSchema),
+  skippedPolicies: z.number(),
+  timestamp: z.string(),
+});
+
+export const pilotReviewDeliveryStateSchema = z.object({
+  policies: z.array(pilotReviewDeliveryPolicyRecordSchema),
+  history: z.array(briefDeliveryLedgerRecordSchema),
+});
+
 export const workReportSignalDeliveryHistoryResponseSchema = z.object({
   history: z.array(briefDeliveryLedgerRecordSchema),
 });
@@ -1057,3 +1374,9 @@ export const workReportSignalEmailDeliveryResponseSchema = z.object({
 
 export type ParsedAIChatResponse = z.infer<typeof aiChatResponseSchema>;
 export type ParsedAIRunRecord = z.infer<typeof aiRunRecordSchema>;
+export type ParsedTelegramBriefDeliveryResponse = z.infer<
+  typeof telegramBriefDeliveryResponseSchema
+>;
+export type ParsedEmailBriefDeliveryResponse = z.infer<typeof emailBriefDeliveryResponseSchema>;
+export type ParsedTelegramBriefPolicyRecord = z.infer<typeof telegramBriefPolicyRecordSchema>;
+export type ParsedExceptionInboxResult = z.infer<typeof exceptionInboxResultSchema>;
