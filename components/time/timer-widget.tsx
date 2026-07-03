@@ -4,7 +4,9 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Play, Square, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import { cn } from "@/lib/utils";
+import { timeEntryResponseSchema } from "@/lib/validators/client-api-responses";
 
 interface TimerWidgetProps {
   taskId: string;
@@ -45,7 +47,10 @@ export const TimerWidget = React.memo(function TimerWidget({
       });
 
       if (response.ok) {
-        const data = await response.json();
+        const data = await parseApiResponse(response, timeEntryResponseSchema, {
+          errorMessage: "Failed to start timer.",
+          invalidShapeMessage: "Invalid time entry create response.",
+        });
         setEntryId(data.id);
         setStartTime(new Date(data.startTime));
         setIsRunning(true);
@@ -67,7 +72,10 @@ export const TimerWidget = React.memo(function TimerWidget({
       });
 
       if (response.ok) {
-        const data = await response.json();
+        const data = await parseApiResponse(response, timeEntryResponseSchema, {
+          errorMessage: "Failed to stop timer.",
+          invalidShapeMessage: "Invalid time entry update response.",
+        });
         setIsRunning(false);
         onTimeUpdate?.(data.duration || 0);
         setEntryId(null);

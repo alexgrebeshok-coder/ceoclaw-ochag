@@ -7,6 +7,7 @@ import { DomainApiCard } from "@/components/layout/domain-api-card";
 import { DomainPageHeader } from "@/components/layout/domain-page-header";
 import { OperatorRuntimeCard } from "@/components/layout/operator-runtime-card";
 import { buttonVariants } from "@/components/ui/button";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type {
   PilotFeedbackItemView,
   PilotFeedbackListResult,
@@ -26,6 +27,10 @@ import {
   type FeedbackFormState,
   type PilotFeedbackTargetPrefill,
 } from "@/components/pilot-feedback/pilot-feedback-utils";
+import {
+  pilotFeedbackItemViewSchema,
+  pilotFeedbackListResultSchema,
+} from "@/lib/validators/client-api-responses";
 
 export function PilotFeedbackPage({
   initialFeedback,
@@ -71,13 +76,12 @@ export function PilotFeedbackPage({
     const response = await fetch("/api/pilot-feedback?includeResolved=true&limit=24", {
       cache: "no-store",
     });
-    const payload = await response.json();
+    const payload = await parseApiResponse(response, pilotFeedbackListResultSchema, {
+      errorMessage: "Не удалось обновить pilot feedback ledger.",
+      invalidShapeMessage: "Invalid pilot feedback list response.",
+    });
 
-    if (!response.ok) {
-      throw new Error(payload?.error?.message ?? "Не удалось обновить pilot feedback ledger.");
-    }
-
-    setFeedback(payload as PilotFeedbackListResult);
+    setFeedback(payload);
   };
 
   const createFeedback = async () => {
@@ -104,11 +108,10 @@ export function PilotFeedbackPage({
         },
         method: "POST",
       });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось создать pilot feedback item.");
-      }
+      await parseApiResponse(response, pilotFeedbackItemViewSchema, {
+        errorMessage: "Не удалось создать pilot feedback item.",
+        invalidShapeMessage: "Invalid pilot feedback create response.",
+      });
 
       await reloadFeedback();
       setFormState((current) => ({
@@ -145,11 +148,10 @@ export function PilotFeedbackPage({
         },
         method: "PATCH",
       });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось обновить pilot feedback item.");
-      }
+      await parseApiResponse(response, pilotFeedbackItemViewSchema, {
+        errorMessage: "Не удалось обновить pilot feedback item.",
+        invalidShapeMessage: "Invalid pilot feedback update response.",
+      });
 
       await reloadFeedback();
     } catch (updateError) {

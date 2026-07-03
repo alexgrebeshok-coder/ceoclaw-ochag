@@ -1,43 +1,27 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import type { z } from "zod";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, Trash2, Link2, AlertCircle } from "lucide-react";
 import { useLocale } from "@/contexts/locale-context";
-import type { Task } from "@/lib/types";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import {
+  apiErrorPayloadSchema,
+  apiTaskSchema,
+  projectTasksArrayResponseSchema,
+  taskDependenciesResponseSchema,
+} from "@/lib/validators/client-api-responses";
+
+type ProjectTaskOption = Pick<z.infer<typeof apiTaskSchema>, "id" | "title">;
 
 interface TaskDependencyManagerProps {
   taskId: string;
   projectId: string;
   onUpdated?: () => void | Promise<void>;
   readOnly?: boolean;
-}
-
-interface Dependency {
-  id: string;
-  type: string;
-  isBlocking?: boolean;
-  isBlockedByCurrentTask?: boolean;
-  task: {
-    id: string;
-    title: string;
-    status: string;
-    dueDate: string;
-  };
-}
-
-interface DependenciesResponse {
-  summary?: {
-    dependencyCount: number;
-    dependentCount: number;
-    blockingDependencyCount: number;
-    downstreamImpactCount: number;
-    earliestBlockingDueDate: string | null;
-  };
-  dependencies: Dependency[];
-  dependents: Dependency[];
 }
 
 export const TaskDependencyManager = React.memo(function TaskDependencyManager({
@@ -47,11 +31,17 @@ export const TaskDependencyManager = React.memo(function TaskDependencyManager({
   readOnly = false,
 }: TaskDependencyManagerProps) {
   const { locale } = useLocale();
-  const [dependencies, setDependencies] = useState<Dependency[]>([]);
-  const [dependents, setDependents] = useState<Dependency[]>([]);
-  const [availableTasks, setAvailableTasks] = useState<Task[]>([]);
+  const [dependencies, setDependencies] = useState<
+    z.infer<typeof taskDependenciesResponseSchema>["dependencies"]
+  >([]);
+  const [dependents, setDependents] = useState<
+    z.infer<typeof taskDependenciesResponseSchema>["dependents"]
+  >([]);
+  const [availableTasks, setAvailableTasks] = useState<ProjectTaskOption[]>([]);
   const [selectedTaskId, setSelectedTaskId] = useState<string>("");
-  const [summary, setSummary] = useState<DependenciesResponse["summary"] | null>(null);
+  const [summary, setSummary] = useState<
+    z.infer<typeof taskDependenciesResponseSchema>["summary"] | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const readOnlyMessage =
@@ -68,7 +58,10 @@ export const TaskDependencyManager = React.memo(function TaskDependencyManager({
   const fetchDependencies = useCallback(async () => {
     try {
       const response = await fetch(`/api/tasks/${taskId}/dependencies`);
-      const data: DependenciesResponse = await response.json();
+      const data = await parseApiResponse(response, taskDependenciesResponseSchema, {
+        errorMessage: "Не удалось загрузить зависимости",
+        invalidShapeMessage: "Invalid task dependencies response.",
+      });
       setSummary(data.summary ?? null);
       setDependencies(data.dependencies);
       setDependents(data.dependents);
@@ -83,14 +76,13 @@ export const TaskDependencyManager = React.memo(function TaskDependencyManager({
   const fetchAvailableTasks = useCallback(async () => {
     try {
       const response = await fetch(`/api/projects/${projectId}/tasks`);
-      const tasks = await response.json();
-      // Filter out current task and tasks already in dependencies
-      // Use ref to avoid stale closure
+      const payload = await parseApiResponse(response, projectTasksArrayResponseSchema, {
+        errorMessage: "Failed to fetch project tasks.",
+        invalidShapeMessage: "Invalid project tasks response.",
+      });
       const depIds = new Set(dependenciesRef.current.map((d) => d.task.id));
-      const filtered = tasks.filter(
-        (t: Task) => t.id !== taskId && !depIds.has(t.id)
-      );
-      setAvailableTasks(filtered);
+      const filtered = payload.filter((t) => t.id !== taskId && !depIds.has(t.id));
+      setAvailableTasks(filtered.map(({ id, title }) => ({ id, title })));
     } catch (err) {
       console.error("[TaskDependencyManager] Error fetching tasks:", err);
     }
@@ -120,8 +112,18 @@ export const TaskDependencyManager = React.memo(function TaskDependencyManager({
       });
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Failed to add dependency");
+        const raw: unknown = await response.json();
+        const parsed = apiErrorPayloadSchema.safeParse(raw);
+        if (parsed.success) {
+          const error = parsed.data.error;
+          if (typeof error === "string" && error.trim()) {
+            throw new Error(error);
+          }
+          if (error && typeof error === "object" && error.message?.trim()) {
+            throw new Error(error.message);
+          }
+        }
+        throw new Error("Failed to add dependency");
       }
 
       setSelectedTaskId("");

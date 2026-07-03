@@ -12,6 +12,8 @@ import {
   getPasswordStrength,
   type SignupFormData,
 } from "@/lib/auth/validation";
+import { parseJsonValue } from "@/lib/client/parse-api-response";
+import { authRegisterErrorResponseSchema } from "@/lib/validators/client-api-responses";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -79,7 +81,10 @@ export function SignupForm({ onSuccess, showOAuth = true }: SignupFormProps) {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
+        const raw: unknown = await response.json();
+        const errorData = parseJsonValue(raw, authRegisterErrorResponseSchema, {
+          invalidShapeMessage: "Invalid register error response.",
+        });
         setError(errorData.message || "Ошибка регистрации");
         return;
       }

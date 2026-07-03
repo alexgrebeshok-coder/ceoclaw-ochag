@@ -16,6 +16,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import type { ExceptionInboxItem, ExceptionInboxResult } from "@/lib/command-center";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import {
+  exceptionInboxResultSchema,
+} from "@/lib/validators/client-api-responses";
 import {
   getOperatorTruthBadge,
   type OperatorRuntimeTruth,
@@ -69,13 +73,11 @@ export function CommandCenterPage({
         method: "POST",
         cache: "no-store",
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, exceptionInboxResultSchema, {
+        errorMessage: "Не удалось синхронизировать exception inbox.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Не удалось синхронизировать exception inbox.");
-      }
-
-      setInbox(payload as ExceptionInboxResult);
+      setInbox(payload);
     } catch (refreshError) {
       setError(
         refreshError instanceof Error

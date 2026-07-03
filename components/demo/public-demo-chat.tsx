@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
+import { apiErrorPayloadSchema, demoChatResponseSchema } from "@/lib/validators/client-api-responses";
 
 interface DemoMessage {
   id: string;
@@ -125,15 +127,24 @@ export function PublicDemoChat({ projectId, className }: PublicDemoChatProps) {
       });
 
       if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(payload.error || `HTTP ${response.status}`);
+        const raw: unknown = await response.json().catch(() => ({}));
+        const parsed = apiErrorPayloadSchema.safeParse(raw);
+        const message =
+          parsed.success && typeof parsed.data.error === "string"
+            ? parsed.data.error
+            : parsed.success &&
+                parsed.data.error &&
+                typeof parsed.data.error === "object" &&
+                parsed.data.error.message
+              ? parsed.data.error.message
+              : `HTTP ${response.status}`;
+        throw new Error(message);
       }
 
-      const payload = (await response.json()) as {
-        success?: boolean;
-        response?: string;
-        error?: string;
-      };
+      const payload = await parseApiResponse(response, demoChatResponseSchema, {
+        errorMessage: "Demo response failed",
+        invalidShapeMessage: "Invalid demo chat response.",
+      });
 
       if (!payload.success) {
         throw new Error(payload.error || "Demo response failed");

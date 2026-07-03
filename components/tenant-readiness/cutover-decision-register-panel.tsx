@@ -5,11 +5,16 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea, fieldStyles } from "@/components/ui/field";
+import { parseApiResponse } from "@/lib/client/parse-api-response";
 import type {
   CutoverDecisionRecord,
   CutoverDecisionRegister,
   CutoverDecisionType,
 } from "@/lib/cutover-decisions";
+import {
+  cutoverDecisionRecordSchema,
+  cutoverDecisionRegisterSchema,
+} from "@/lib/validators/client-api-responses";
 
 interface WarningOption {
   id: string;
@@ -79,13 +84,12 @@ export function CutoverDecisionRegisterPanel({
       const response = await fetch("/api/tenant-readiness/decisions", {
         cache: "no-store",
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(response, cutoverDecisionRegisterSchema, {
+        errorMessage: "Failed to load cutover decision register.",
+        invalidShapeMessage: "Invalid cutover decision register response.",
+      });
 
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to load cutover decision register.");
-      }
-
-      setRegister(payload as CutoverDecisionRegister);
+      setRegister(payload);
       setError(null);
     } catch (loadingError) {
       setError(
@@ -115,11 +119,10 @@ export function CutoverDecisionRegisterPanel({
           warningLabel: decisionType === "warning_waiver" ? warningLabel.trim() || null : null,
         }),
       });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload?.error?.message ?? "Failed to create cutover decision.");
-      }
+      await parseApiResponse(response, cutoverDecisionRecordSchema, {
+        errorMessage: "Failed to create cutover decision.",
+        invalidShapeMessage: "Invalid cutover decision create response.",
+      });
 
       setSummary("");
       setDetails("");

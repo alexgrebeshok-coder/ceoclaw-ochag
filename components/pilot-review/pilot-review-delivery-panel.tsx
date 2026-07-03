@@ -6,7 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, fieldStyles } from "@/components/ui/field";
 import { parseApiResponse } from "@/lib/client/parse-api-response";
-import { pilotReviewDeliveryStateSchema } from "@/lib/validators/client-api-responses";
+import {
+  pilotReviewDeliveryPolicyExecutionSummarySchema,
+  pilotReviewDeliveryPolicyRecordSchema,
+  pilotReviewDeliveryStateSchema,
+} from "@/lib/validators/client-api-responses";
 import type { BriefDeliveryLedgerRecord } from "@/lib/briefs/delivery-ledger";
 import type {
   PilotReviewDeliveryPolicyExecutionSummary,
@@ -14,8 +18,6 @@ import type {
 } from "@/lib/pilot-review";
 
 import {
-  type DeliveryStateErrorPayload,
-  type DeliveryStatePayload,
   weekdayOptions,
 } from "./pilot-review-delivery-panel-helpers";
 import {
@@ -65,8 +67,8 @@ export function PilotReviewDeliveryPanel({
         errorMessage: "Failed to load governance delivery state.",
       });
 
-      setPolicies((payload.policies ?? []) as unknown as PilotReviewDeliveryPolicyRecord[]);
-      setHistory((payload.history ?? []) as unknown as BriefDeliveryLedgerRecord[]);
+      setPolicies(payload.policies);
+      setHistory(payload.history);
       setError(null);
     } catch (loadingError) {
       setError(
@@ -141,18 +143,12 @@ export function PilotReviewDeliveryPanel({
           active: !policy.active,
         }),
       });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          payload?.error?.message ?? "Failed to update governance delivery policy."
-        );
-      }
+      const payload = await parseApiResponse(response, pilotReviewDeliveryPolicyRecordSchema, {
+        errorMessage: "Failed to update governance delivery policy.",
+      });
 
       setPolicies((current) =>
-        current.map((entry) =>
-          entry.id === policy.id ? (payload as PilotReviewDeliveryPolicyRecord) : entry
-        )
+        current.map((entry) => (entry.id === policy.id ? payload : entry))
       );
       setError(null);
     } catch (toggleError) {
@@ -181,15 +177,15 @@ export function PilotReviewDeliveryPanel({
         },
         body: JSON.stringify({ dryRun }),
       });
-      const payload = await response.json();
+      const payload = await parseApiResponse(
+        response,
+        pilotReviewDeliveryPolicyExecutionSummarySchema,
+        {
+          errorMessage: "Failed to run governance delivery schedule.",
+        }
+      );
 
-      if (!response.ok) {
-        throw new Error(
-          payload?.error?.message ?? "Failed to run governance delivery schedule."
-        );
-      }
-
-      setRunSummary(payload as PilotReviewDeliveryPolicyExecutionSummary);
+      setRunSummary(payload);
       setError(null);
       await loadState();
     } catch (runError) {
