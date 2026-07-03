@@ -51,6 +51,8 @@ function makeSseReader(deltas: string[], includeDone = true) {
 
 const MESSAGES = [{ role: 'user' as const, content: 'Hello Zhipu' }];
 
+const ZHIPU_ENV_KEYS = ['ZHIPU_API_KEY', 'ZHIPU_BASE_URL'] as const;
+
 // ── tests ──────────────────────────────────────────────────────────────────
 
 describe('ZhipuProvider', () => {
@@ -59,12 +61,15 @@ describe('ZhipuProvider', () => {
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
+    // Isolate from shell/CI env so constructor reads only what each test stubs.
+    for (const key of ZHIPU_ENV_KEYS) {
+      vi.stubEnv(key, '');
+    }
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete process.env.ZHIPU_API_KEY;
-    delete process.env.ZHIPU_BASE_URL;
+    vi.unstubAllEnvs();
   });
 
   // ── static properties ───────────────────────────────────────────────────
@@ -84,7 +89,7 @@ describe('ZhipuProvider', () => {
   // ── constructor ─────────────────────────────────────────────────────────
 
   it('reads ZHIPU_API_KEY from env when not passed explicitly', async () => {
-    process.env.ZHIPU_API_KEY = 'env-zhipu-key';
+    vi.stubEnv('ZHIPU_API_KEY', 'env-zhipu-key');
     fetchMock.mockResolvedValue(makeOkResponse('hi'));
 
     await new ZhipuProvider().chat(MESSAGES);
@@ -94,7 +99,7 @@ describe('ZhipuProvider', () => {
   });
 
   it('explicit apiKey takes priority over env', async () => {
-    process.env.ZHIPU_API_KEY = 'env-zhipu-key';
+    vi.stubEnv('ZHIPU_API_KEY', 'env-zhipu-key');
     fetchMock.mockResolvedValue(makeOkResponse('hi'));
 
     await new ZhipuProvider('explicit-key').chat(MESSAGES);
@@ -104,8 +109,8 @@ describe('ZhipuProvider', () => {
   });
 
   it('reads ZHIPU_BASE_URL from env', async () => {
-    process.env.ZHIPU_API_KEY = 'key';
-    process.env.ZHIPU_BASE_URL = 'https://custom.zhipu.example.com/v1';
+    vi.stubEnv('ZHIPU_API_KEY', 'key');
+    vi.stubEnv('ZHIPU_BASE_URL', 'https://custom.zhipu.example.com/v1');
     fetchMock.mockResolvedValue(makeOkResponse('ok'));
 
     await new ZhipuProvider().chat(MESSAGES);

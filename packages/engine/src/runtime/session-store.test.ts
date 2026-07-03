@@ -26,20 +26,47 @@ function makeSession(overrides: Partial<Session> = {}): Session {
   };
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Advance debounce timers and wait until the debounced rename completes. */
+async function flushDebouncedWrite(debounceMs: number): Promise<void> {
+  let resolveWrite!: () => void;
+  const writeDone = new Promise<void>((resolve) => {
+    resolveWrite = resolve;
+  });
+  const realRename = nodefs.promises.rename.bind(nodefs.promises);
+  const renameSpy = vi.spyOn(nodefs.promises, 'rename').mockImplementation(async (src, dest) => {
+    const result = await realRename(src, dest);
+    resolveWrite();
+    return result;
+  });
+
+  try {
+    await vi.advanceTimersByTimeAsync(debounceMs);
+    await writeDone;
+  } finally {
+    renameSpy.mockRestore();
+  }
+}
+
+/** Advance timers without waiting for I/O (e.g. cancelled debounce must stay absent). */
+async function advanceDebounceWindow(ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await Promise.resolve();
+}
 
 // ─── shared setup ───────────────────────────────────────────────────────────
 
 let store: SessionStore;
 let tmpDir: string;
 
-beforeEach(() => {
-  tmpDir = path.join(os.tmpdir(), 'pyrfor-store-test-' + Math.random().toString(36).slice(2));
+beforeEach(async () => {
+  vi.useFakeTimers();
+  tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pyrfor-store-test-'));
   store = new SessionStore({ rootDir: tmpDir, debounceMs: 50 });
 });
 
 afterEach(async () => {
   store.close();
+  vi.useRealTimers();
   await fsPromises.rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -166,7 +193,7 @@ describe('save() — debounced', () => {
     const session = makeSession();
 
     store.save(session);
-    await sleep(200); // debounceMs=50 → well past
+    await flushDebouncedWrite(50);
 
     const filePath = path.join(tmpDir, 'cli', 'u1_c1.json');
     await expect(fsPromises.access(filePath)).resolves.toBeUndefined();
@@ -176,14 +203,23 @@ describe('save() — debounced', () => {
     await store.init();
     const session = makeSession();
 
-    // Spy on rename to count actual file-write completions.
-    const renameSpy = vi.spyOn(nodefs.promises, 'rename');
+    let resolveWrite!: () => void;
+    const writeDone = new Promise<void>((resolve) => {
+      resolveWrite = resolve;
+    });
+    const realRename = nodefs.promises.rename.bind(nodefs.promises);
+    const renameSpy = vi.spyOn(nodefs.promises, 'rename').mockImplementation(async (src, dest) => {
+      const result = await realRename(src, dest);
+      resolveWrite();
+      return result;
+    });
 
     store.save(session);
     store.save(session);
     store.save(session);
 
-    await sleep(200);
+    await vi.advanceTimersByTimeAsync(50);
+    await writeDone;
 
     expect(renameSpy).toHaveBeenCalledTimes(1);
     renameSpy.mockRestore();
@@ -388,7 +424,7 @@ describe('delete()', () => {
     store.save(session);       // schedule
     await store.delete(session); // cancel
 
-    await sleep(200); // past debounce window
+    await advanceDebounceWindow(200); // past debounce window
 
     const filePath = path.join(tmpDir, 'cli', 'u1_c1.json');
     await expect(fsPromises.access(filePath)).rejects.toThrow();
@@ -444,7 +480,7 @@ describe('close()', () => {
     store.close();
     store.save(session); // should be a no-op
 
-    await sleep(200);
+    await advanceDebounceWindow(200);
 
     const filePath = path.join(tmpDir, 'cli', 'u1_c1.json');
     await expect(fsPromises.access(filePath)).rejects.toThrow();
@@ -904,7 +940,7 @@ describe('concurrent close / save race', () => {
     store.save(session);
     store.close(); // cancels the pending timer immediately
 
-    await sleep(200); // wait well past debounce window
+    await advanceDebounceWindow(200); // wait well past debounce window
 
     const filePath = path.join(tmpDir, 'cli', 'racer_two.json');
     await expect(fsPromises.access(filePath)).rejects.toThrow();
@@ -976,14 +1012,25 @@ describe('debounce — many concurrent writes coalesce', () => {
   it('10 rapid save() calls for the same session produce exactly one disk write (final snapshot wins)', async () => {
     await store.init();
     const session = makeSession({ userId: 'rapid', chatId: 'fire' });
-    const renameSpy = vi.spyOn(nodefs.promises, 'rename');
+
+    let resolveWrite!: () => void;
+    const writeDone = new Promise<void>((resolve) => {
+      resolveWrite = resolve;
+    });
+    const realRename = nodefs.promises.rename.bind(nodefs.promises);
+    const renameSpy = vi.spyOn(nodefs.promises, 'rename').mockImplementation(async (src, dest) => {
+      const result = await realRename(src, dest);
+      resolveWrite();
+      return result;
+    });
 
     for (let i = 0; i < 10; i++) {
       session.tokenCount = i;
       store.save(session);
     }
 
-    await sleep(300); // well past debounceMs=50
+    await vi.advanceTimersByTimeAsync(50);
+    await writeDone;
 
     expect(renameSpy).toHaveBeenCalledTimes(1);
     renameSpy.mockRestore();
@@ -1085,22 +1132,35 @@ describe('save — special chars → file readable via loadAll', () => {
 
 describe('debounce — second window produces second write', () => {
   it('save after the first debounce window triggers a separate second write', async () => {
-    // Use a dedicated store with a very short debounce so the test is fast.
     const localStore = new SessionStore({ rootDir: tmpDir, debounceMs: 20 });
     await localStore.init();
 
-    const renameSpy = vi.spyOn(nodefs.promises, 'rename');
+    const realRename = nodefs.promises.rename.bind(nodefs.promises);
+    const renameSpy = vi.spyOn(nodefs.promises, 'rename').mockImplementation(realRename);
     const session = makeSession({ userId: 'double', chatId: 'write' });
 
+    const waitForRenames = (count: number) =>
+      new Promise<void>((resolve) => {
+        renameSpy.mockImplementation(async (src, dest) => {
+          const result = await realRename(src, dest);
+          if (renameSpy.mock.calls.length >= count) resolve();
+          return result;
+        });
+      });
+
     // First debounce window
+    const firstWrite = waitForRenames(1);
     localStore.save(session);
-    await sleep(80); // well past 20 ms debounce → write #1 should have completed
+    await vi.advanceTimersByTimeAsync(20);
+    await firstWrite;
     expect(renameSpy).toHaveBeenCalledTimes(1);
 
     // Second debounce window (new call after the first window already closed)
+    const secondWrite = waitForRenames(2);
     session.tokenCount = 42;
     localStore.save(session);
-    await sleep(80);
+    await vi.advanceTimersByTimeAsync(20);
+    await secondWrite;
     expect(renameSpy).toHaveBeenCalledTimes(2);
 
     renameSpy.mockRestore();
@@ -1285,7 +1345,7 @@ describe('saveNow() — cancels pending debounce timer before writing', () => {
     expect(renameSpy).toHaveBeenCalledTimes(1);
 
     // Wait past the original debounce window — no second write must fire.
-    await sleep(200);
+    await advanceDebounceWindow(200);
     expect(renameSpy).toHaveBeenCalledTimes(1);
 
     renameSpy.mockRestore();
