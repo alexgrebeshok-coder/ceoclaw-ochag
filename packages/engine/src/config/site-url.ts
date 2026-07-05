@@ -1,7 +1,19 @@
 const DEFAULT_SITE_URL = "http://localhost:3000";
 
 function normalizeSiteUrl(rawUrl: string): URL {
-  return new URL(rawUrl.startsWith("http://") || rawUrl.startsWith("https://") ? rawUrl : `https://${rawUrl}`);
+  const trimmed = rawUrl.trim();
+  const candidate =
+    trimmed.startsWith("http://") || trimmed.startsWith("https://") ? trimmed : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (!parsed.hostname) {
+      throw new Error("missing hostname");
+    }
+    return parsed;
+  } catch {
+    return new URL(DEFAULT_SITE_URL);
+  }
 }
 
 export function getSiteUrl(): URL {

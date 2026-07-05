@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { PrismaClient } from "@prisma/client";
@@ -29,12 +30,27 @@ function resolveDatabaseUrl() {
 }
 
 function resolveDirectUrl(databaseUrl) {
-  return (
+  const explicitDirect =
     process.env.DIRECT_URL?.trim() ||
     process.env.POSTGRES_URL_NON_POOLING?.trim() ||
-    process.env.POSTGRES_URL?.trim() ||
-    databaseUrl
-  );
+    "";
+
+  if (explicitDirect) {
+    return explicitDirect;
+  }
+
+  const fallback = process.env.POSTGRES_URL?.trim() || databaseUrl;
+  try {
+    const parsed = new URL(fallback);
+    if (parsed.hostname.includes("-pooler.")) {
+      parsed.hostname = parsed.hostname.replace("-pooler.", ".");
+      return parsed.toString();
+    }
+  } catch {
+    // fall through to pooled URL
+  }
+
+  return fallback;
 }
 
 function getBaselineMigrationName() {
@@ -63,6 +79,36 @@ function run(command, args) {
 function runPrisma(args) {
   const command = process.platform === "win32" ? "npx.cmd" : "npx";
   run(command, ["prisma", ...args]);
+}
+
+async function runMigrateDeployWithRetry(maxAttempts = 3) {
+  const lockTimeoutMs = process.env.PRISMA_MIGRATE_ADVISORY_LOCK_TIMEOUT ?? "60000";
+  process.env.PRISMA_MIGRATE_ADVISORY_LOCK_TIMEOUT = lockTimeoutMs;
+
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      runPrisma(["migrate", "deploy"]);
+      return;
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      const isAdvisoryLockTimeout =
+        message.includes("pg_advisory_lock") || message.includes("P1002");
+
+      if (!isAdvisoryLockTimeout || attempt === maxAttempts) {
+        throw error;
+      }
+
+      const delayMs = attempt * 5000;
+      log(
+        `migrate deploy advisory lock timeout (attempt ${attempt}/${maxAttempts}); retrying in ${delayMs}ms.`
+      );
+      await sleep(delayMs);
+    }
+  }
+
+  throw lastError;
 }
 
 function runNodeScript(relativePath) {
@@ -163,7 +209,7 @@ try {
     log("_prisma_migrations table already present. Applying any pending Postgres migrations.");
   }
 
-  runPrisma(["migrate", "deploy"]);
+  await runMigrateDeployWithRetry();
   runNodeScript("scripts/repair-production-schema.mjs");
   runNodeScript("scripts/check-production-db-readiness.mjs");
   log("Postgres migration state is ready.");
