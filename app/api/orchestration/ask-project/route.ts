@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveActor, requireUser } from "@/lib/orchestration/actor";
 import { accessibleWorkspaceIds } from "@/lib/server/tenant-scoped";
 import type { AccessProfile } from "@/lib/auth/access-profile";
+import { buildAccessProfile } from "@/lib/auth/access-profile";
 import { logger } from "@/lib/logger";
 import { runAgentExecution } from "@/lib/ai/agent-executor";
 import { getRouter } from "@/lib/ai/providers";
@@ -144,13 +145,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "projectId and question required" }, { status: 400 });
   }
 
-  const profile: AccessProfile = {
+  const profile: AccessProfile = buildAccessProfile({
     organizationSlug: "ceoclaw-demo",
     userId: actor.id,
     name: "User",
     role: "PM",
     workspaceId: actor.workspaceId,
-  };
+  });
 
   try {
     const context = await buildProjectContext(projectId, profile);

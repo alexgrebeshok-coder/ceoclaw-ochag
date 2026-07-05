@@ -172,14 +172,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
       return notFound("Task not found");
     }
 
-    const currentTask:
-      | {
-          id: string;
-          projectId: string;
-          status: string;
-          percentComplete: number | null;
-        }
-      | null = scopedTask;
+    const currentTask = scopedTask;
     let orderUpdate: Record<string, unknown> = {};
     let statusProgressUpdate: Record<string, unknown> = {};
     if (nextStatus) {

@@ -135,7 +135,7 @@ export function DaemonStatusWidget() {
       <div className="flex items-center justify-between">
         <h3 className="font-semibold">Daemon & Коннекторы</h3>
         <button
-          onClick={fetchStatus}
+          onClick={() => void fetchStatus()}
           disabled={loading}
           className="text-xs text-muted-foreground hover:text-foreground"
         >
