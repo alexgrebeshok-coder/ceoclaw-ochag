@@ -4,18 +4,18 @@
  * Reads PM_STORAGE_BACKEND env var and returns appropriate adapter.
  * - 'json' (default if unset) — JsonFileAdapter
  * - 'api' — CeoclawApiAdapter (requires CEOCLAW_API_KEY + CEOCLAW_WORKSPACE_ID)
- * - 'dual' — throws error (phase 2 not implemented in skeleton)
+ * - 'dual' — DualAdapter (json primary + api best-effort mirror)
  */
 
 import type { StorageAdapter, StorageOptions } from './contract.js';
 import { JsonFileAdapter } from './json-file-adapter.js';
 import { CeoclawApiAdapter } from './api-adapter.js';
+import { DualAdapter } from './dual-adapter.js';
 
 export type PmStorageBackend = 'json' | 'api' | 'dual';
 
 /**
  * Create StorageAdapter based on PM_STORAGE_BACKEND (default: json).
- * dual → explicit phase-2 error (not implemented in skeleton).
  */
 export function createStorage(opts?: StorageOptions): StorageAdapter {
   const raw = opts?.backend ?? process.env.PM_STORAGE_BACKEND ?? 'json';
@@ -32,7 +32,15 @@ export function createStorage(opts?: StorageOptions): StorageAdapter {
         defaultDirection: opts?.defaultDirection,
       });
     case 'dual':
-      throw new Error('dual backend is phase 2 (Ф1), not implemented in skeleton');
+      return new DualAdapter({
+        json: { dir: opts?.jsonDir },
+        api: {
+          apiUrl: opts?.apiUrl,
+          apiKey: opts?.apiKey,
+          workspaceId: opts?.workspaceId,
+          defaultDirection: opts?.defaultDirection,
+        },
+      });
     default:
       throw new Error(`Unknown PM_STORAGE_BACKEND: ${backend}`);
   }

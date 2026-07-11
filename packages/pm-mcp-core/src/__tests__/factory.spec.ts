@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { createStorage } from '../factory.js';
 import { JsonFileAdapter } from '../json-file-adapter.js';
 import { CeoclawApiAdapter } from '../api-adapter.js';
+import { DualAdapter } from '../dual-adapter.js';
 
 const ENV_KEYS = [
   'PM_STORAGE_BACKEND',
@@ -92,12 +93,20 @@ describe('createStorage factory', () => {
   });
 
   describe('dual backend', () => {
-    it('should throw "phase 2 not implemented" error', () => {
+    it('should return DualAdapter when PM_STORAGE_BACKEND=dual', () => {
       process.env.PM_STORAGE_BACKEND = 'dual';
+      process.env.CEOCLAW_API_KEY = 'test-key';
+      process.env.CEOCLAW_WORKSPACE_ID = 'test-workspace';
 
-      expect(() => createStorage()).toThrow(
-        'dual backend is phase 2 (Ф1), not implemented in skeleton',
-      );
+      const storage = createStorage();
+      expect(storage.constructor.name).toBe('DualAdapter');
+    });
+
+    it('should require API credentials like api backend', () => {
+      process.env.PM_STORAGE_BACKEND = 'dual';
+      delete process.env.CEOCLAW_API_KEY;
+
+      expect(() => createStorage({ workspaceId: 'test-workspace' })).toThrow('CEOCLAW_API_KEY');
     });
   });
 

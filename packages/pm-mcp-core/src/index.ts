@@ -31,6 +31,12 @@ export type { JsonFileAdapterOptions } from './json-file-adapter.js';
 export { CeoclawApiAdapter } from './api-adapter.js';
 export type { CeoclawApiAdapterOptions } from './api-adapter.js';
 
+export { DualAdapter } from './dual-adapter.js';
+export type { DualAdapterOptions } from './dual-adapter.js';
+
+export { createReportEntry } from './dual-report.js';
+export type { DualReportEntry, DualReportKind, DualReportCallback } from './dual-report.js';
+
 // Factory
 export { createStorage } from './factory.js';
 export type { PmStorageBackend } from './factory.js';
@@ -44,3 +50,34 @@ export {
   normalizeStatusToJson,
   isValidTaskStatus,
 } from './normalize.js';
+
+// Consolidated MCP implementations (thin-wrapper sources)
+export {
+  handleStandaloneToolCall,
+  STANDALONE_PM_TOOL_NAMES,
+} from './standalone-handlers.js';
+export type { StandalonePmToolName } from './standalone-handlers.js';
+
+export {
+  inProcessCeoclawTools,
+  handleInProcessToolCall,
+  resetInProcessPmStore,
+} from './inprocess-handlers.js';
+export type {
+  InProcessProject,
+  InProcessTask,
+  InProcessEvmData,
+  InProcessMcpTool,
+} from './inprocess-handlers.js';
+
+export {
+  BIDI_PM_TOOLS,
+  handleBidiPmToolCall,
+  isBidiPmTool,
+  loadBidiPmState,
+  saveBidiPmState,
+  buildBidiEvm,
+  enrichBidiProject,
+  filterBidiProjectsByContext,
+} from './bidi-pm.js';
+export type { BidiPmTool, BidiPmProject, BidiPmTask } from './bidi-pm.js';
