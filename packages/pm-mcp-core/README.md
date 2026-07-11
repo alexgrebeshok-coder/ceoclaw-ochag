@@ -4,7 +4,7 @@
 
 ## Status
 
-**🔴 Phase 0 (Skeleton)** — Structure and contract tests only. NOT production-ready. Do NOT use in production MCP servers yet.
+**🟡 Phase 2 (Dual-write + consolidation)** — DualAdapter + consolidated handler modules. Default `json` behavior preserved.
 
 ## What It Provides
 
@@ -27,9 +27,17 @@ Ported byte-for-byte from standalone MCP: CPI, SPI, EAC, ETC, health (🟢/🟡/
 Environment variable controls backend:
 - `json` (default) — JsonFileAdapter, current behavior
 - `api` — CeoclawApiAdapter, requires CEOCLAW_API_URL + CEOCLAW_API_KEY
-- `dual` — throws "dual backend is phase 2 (Ф1), not implemented in skeleton"
+- `dual` — DualAdapter: writes json + api (best-effort), reads json, structured report log
 
-## Phase 0 / F0 skeleton Scope
+## Phase 2 scope (this branch)
+
+- ✅ DualAdapter (`PM_STORAGE_BACKEND=dual`)
+- ✅ Consolidated handlers: `standalone`, `inprocess`, `bidi` subpath exports
+- ✅ Contract + dual adapter tests
+- ✅ Pyrfor bridge accepts `dual` backend when `PM_USE_MCP_CORE=1`
+- 🔜 Migration CLI, cutover default → `api` (phase 3)
+
+## Phase 0 / F0 skeleton (phase 1)
 
 This skeleton includes:
 - ✅ StorageAdapter interface
@@ -42,12 +50,7 @@ This skeleton includes:
 - ✅ JSON compat tests (genId format, writeJSON 2-space + trailing `\\n`)
 - ✅ Optional reference wiring: `packages/engine` pyrfor bridge via `PM_USE_MCP_CORE=1`
 
-## Phase 2+ (not this skeleton)
-
-- Dual-write backend (`PM_STORAGE_BACKEND=dual`)
-- Migration CLI (`--dry-run` / `--apply` + idMap)
-- Wire freeclaude standalone + in-process + OpenClaw bidi
-- Cutover default → `api`
+## Phase 3+ (not this branch)
 
 ## Usage (Phase 0 — for testing / flag-gated only)
 

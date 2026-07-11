@@ -52,7 +52,7 @@ export function isPmMcpCoreEnabled(env: NodeJS.ProcessEnv = process.env): boolea
  * (pyrfor bridge contract is global; MCP JSON is per-project).
  */
 export async function createStorageBackedCeoclawClient(opts?: {
-  backend?: 'json' | 'api';
+  backend?: 'json' | 'api' | 'dual';
   jsonDir?: string;
   apiUrl?: string;
   apiKey?: string;

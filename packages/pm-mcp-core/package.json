@@ -9,7 +9,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
-    "./contract": "./src/contract.ts"
+    "./contract": "./src/contract.ts",
+    "./standalone": "./src/standalone-handlers.ts",
+    "./inprocess": "./src/inprocess-handlers.ts",
+    "./bidi": "./src/bidi-pm.ts"
   },
   "files": [
     "src/",
