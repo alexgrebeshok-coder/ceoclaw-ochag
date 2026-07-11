@@ -5,6 +5,9 @@
  * (no pm-mcp endpoint was found in the repo). This module provides:
  *   1. A typed `CeoclawMcpClient` interface that callers implement (or mock).
  *   2. `buildCeoclawMcpFc()` — builds PyrforMcpTool[] delegates + config entry.
+ *   3. Optional flag-gated core adapter (Ф0 skeleton): `createStorageBackedCeoclawClient`
+ *      when PM_USE_MCP_CORE=1 — backs the client via `@ceoclaw/pm-mcp-core` StorageAdapter.
+ *      Default OFF: existing call sites that pass their own client are unchanged.
  *
  * Design: same transport-agnostic, in-process pattern as pyrfor-mcp-server-fc.
  * To bridge over real MCP stdio, wrap the client in a bridge process.
@@ -29,6 +32,76 @@ export interface CeoclawMcpClient {
 
 export interface CeoclawMcpFcOptions {
   client: CeoclawMcpClient;
+}
+
+/**
+ * Whether callers should use `@ceoclaw/pm-mcp-core` as the storage backend.
+ * Opt-in only (default OFF) — F0 skeleton; dual-write is phase 2.
+ */
+export function isPmMcpCoreEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = (env.PM_USE_MCP_CORE ?? '').toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes';
+}
+
+/**
+ * Build a CeoclawMcpClient on top of `@ceoclaw/pm-mcp-core` StorageAdapter.
+ * Uses PM_STORAGE_BACKEND (default json). Does not change default tool wiring —
+ * callers must opt in via PM_USE_MCP_CORE + this factory.
+ *
+ * Note: listTasks without projectId is a best-effort scan across projects
+ * (pyrfor bridge contract is global; MCP JSON is per-project).
+ */
+export async function createStorageBackedCeoclawClient(opts?: {
+  backend?: 'json' | 'api';
+  jsonDir?: string;
+  apiUrl?: string;
+  apiKey?: string;
+  workspaceId?: string;
+}): Promise<CeoclawMcpClient> {
+  const { createStorage } = await import('@ceoclaw/pm-mcp-core');
+  const storage = createStorage({
+    backend: opts?.backend,
+    jsonDir: opts?.jsonDir,
+    apiUrl: opts?.apiUrl,
+    apiKey: opts?.apiKey,
+    workspaceId: opts?.workspaceId,
+  });
+
+  return {
+    async getTask(taskId) {
+      const task = await storage.getTask(taskId);
+      if (!task) {
+        throw new Error(`Task not found: ${taskId}`);
+      }
+      return {
+        taskId: task.id,
+        title: task.title,
+        status: task.status,
+        spec: task.description || undefined,
+      };
+    },
+    async listTasks(filter) {
+      const projects = await storage.listProjects(false);
+      const all = [];
+      for (const p of projects) {
+        const tasks = await storage.listTasks(p.id, filter?.status ? { status: filter.status } : undefined);
+        for (const t of tasks) {
+          all.push({ taskId: t.id, title: t.title, status: t.status });
+        }
+      }
+      return all;
+    },
+    async updateStatus(taskId, status) {
+      // Accept both contracts: taskId param is the pyrfor name; StorageAdapter accepts id|taskId
+      const updated = await storage.updateTask({
+        taskId,
+        status: status as 'todo' | 'in-progress' | 'done' | 'blocked',
+      });
+      if (!updated) {
+        throw new Error(`Task not found: ${taskId}`);
+      }
+    },
+  };
 }
 
 // ── Validation helper ─────────────────────────────────────────────────────────
