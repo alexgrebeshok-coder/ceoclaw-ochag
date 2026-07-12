@@ -219,6 +219,41 @@ export async function syncEvidenceLedger(
   }
 }
 
+export async function upsertEvidenceRecord(
+  input: EvidenceUpsertInput,
+  deps: Pick<EvidenceServiceDeps, "evidenceStore" | "now" | "syncStore"> = {}
+): Promise<EvidenceRecordView> {
+  const evidenceStore = deps.evidenceStore ?? defaultEvidenceStore;
+  const record = await upsertEvidenceInput(input, evidenceStore);
+  await markDerivedSyncSuccess(
+    EVIDENCE_LEDGER_SYNC_KEY,
+    {
+      metadata: {
+        lastEntityRef: input.entityRef,
+        lastSourceType: input.sourceType,
+        lastWrite: "evidence_upsert",
+      },
+      resultCount: 1,
+    },
+    {
+      now: deps.now,
+      syncStore: deps.syncStore,
+    }
+  );
+  return serializeEvidenceRecord(record);
+}
+
+export async function upsertEvidenceRecords(
+  inputs: EvidenceUpsertInput[],
+  deps: Pick<EvidenceServiceDeps, "evidenceStore" | "now" | "syncStore"> = {}
+): Promise<EvidenceRecordView[]> {
+  const views: EvidenceRecordView[] = [];
+  for (const input of inputs) {
+    views.push(await upsertEvidenceRecord(input, deps));
+  }
+  return views;
+}
+
 export async function syncWorkReportEvidenceRecord(
   report: WorkReportView,
   deps: Pick<EvidenceServiceDeps, "evidenceStore" | "now" | "syncStore"> = {}
