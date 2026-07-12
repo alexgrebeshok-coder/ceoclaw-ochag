@@ -4,7 +4,8 @@
   "private": true,
   "workspaces": [
     "packages/engine",
-    "packages/pm-mcp-core"
+    "packages/pm-mcp-core",
+    "packages/id-doc-draft"
   ],
   "scripts": {
     "dev": "next dev -p 3000",
