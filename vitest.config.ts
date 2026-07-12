@@ -32,6 +32,7 @@ export default defineConfig({
       '@': path.resolve(__dirname, './'),
       '@ceoclaw/engine': path.resolve(__dirname, './packages/engine/src'),
       '@ceoclaw/pm-mcp-core': path.resolve(__dirname, './packages/pm-mcp-core/src'),
+      '@ceoclaw/id-doc-draft': path.resolve(__dirname, './packages/id-doc-draft/src'),
       '@ceoclaw/business': path.resolve(__dirname, './packages/business/src'),
       '@ochag/family': path.resolve(__dirname, './packages/ochag/src'),
       '@freeclaude/coder': path.resolve(__dirname, './packages/freeclaude/src'),
