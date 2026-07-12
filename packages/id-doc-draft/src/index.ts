@@ -15,5 +15,7 @@ export { buildShiftDraft } from './shift-draft.js';
 export { buildKs6aRows, assertKs6aInvariants, isFullyHumanGated } from './ks6a-draft.js';
 export { lookupCandidates, allPositions } from './mapping.js';
 export { renderKs6aMarkdown, renderShiftDraftMarkdown } from './render.js';
+export { renderKs6aXlsx } from './render-xlsx.js';
+export type { Ks6aXlsxOptions } from './render-xlsx.js';
 
 export { shiftEvents, planTasks, sampleEstimates } from './fixtures.js';
