@@ -1,5 +1,5 @@
 // Mapping of activity × machine_type → candidate estimate positions.
-import data from './mapping-data.json';
+import data from './mapping-data.json' with { type: 'json' };
 import type { EstimatePosition } from './types.js';
 
 interface Rule {
