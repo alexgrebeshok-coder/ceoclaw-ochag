@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "workspaces": [
-    "packages/engine"
+    "packages/engine",
+    "packages/pm-mcp-core"
   ],
   "scripts": {
     "dev": "next dev -p 3000",

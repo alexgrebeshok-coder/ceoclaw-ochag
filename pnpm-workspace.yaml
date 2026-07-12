@@ -1,2 +1,3 @@
 packages:
   - 'packages/engine'
+  - 'packages/pm-mcp-core'

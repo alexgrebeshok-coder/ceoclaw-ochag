@@ -1,0 +1,38 @@
+{
+  "name": "@ceoclaw/pm-mcp-core",
+  "version": "0.1.0",
+  "description": "CEOClaw PM MCP Core — shared StorageAdapter, types, and normalization for PM tools",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./contract": "./src/contract.ts",
+    "./standalone": "./src/standalone-handlers.ts",
+    "./inprocess": "./src/inprocess-handlers.ts",
+    "./bidi": "./src/bidi-pm.ts"
+  },
+  "files": [
+    "src/",
+    "dist/"
+  ],
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config ./vitest.config.ts",
+    "test:with-ref": "vitest run --config ./vitest.engine-ref.config.ts",
+    "dev": "tsc --build --watch"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}

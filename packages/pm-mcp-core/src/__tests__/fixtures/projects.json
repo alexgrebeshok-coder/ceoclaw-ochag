@@ -1,0 +1,22 @@
+[
+  {
+    "id": "test-project-1",
+    "name": "Test Project One",
+    "description": "A test project for compatibility",
+    "status": "active",
+    "createdAt": "2026-07-10T00:00:00.000Z",
+    "updatedAt": "2026-07-10T12:00:00.000Z",
+    "budget": 100000,
+    "currency": "RUB"
+  },
+  {
+    "id": "test-project-2",
+    "name": "Test Project Two",
+    "description": "Another test project",
+    "status": "planning",
+    "createdAt": "2026-07-11T00:00:00.000Z",
+    "updatedAt": "2026-07-11T12:00:00.000Z",
+    "budget": 50000,
+    "currency": "USD"
+  }
+]

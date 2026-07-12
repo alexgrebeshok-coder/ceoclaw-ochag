@@ -1,6 +1,13 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest';
-import { buildCeoclawMcpFc } from '../pyrfor-ceoclaw-mcp-fc';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
+import {
+  buildCeoclawMcpFc,
+  isPmMcpCoreEnabled,
+  createStorageBackedCeoclawClient,
+} from '../pyrfor-ceoclaw-mcp-fc';
 import type { CeoclawMcpClient } from '../pyrfor-ceoclaw-mcp-fc';
 
 function makeClient(): CeoclawMcpClient {
@@ -89,5 +96,60 @@ describe('buildCeoclawMcpFc', () => {
     expect(entry.name).toBe('pyrfor-ceoclaw-mcp-fc');
     expect(entry.config).toBeDefined();
     expect(entry.config.command).toBe('__in_process__');
+  });
+});
+
+describe('PM_USE_MCP_CORE flag (F0 skeleton, default OFF)', () => {
+  const prev = process.env.PM_USE_MCP_CORE;
+
+  afterEach(() => {
+    if (prev === undefined) delete process.env.PM_USE_MCP_CORE;
+    else process.env.PM_USE_MCP_CORE = prev;
+  });
+
+  it('is off when unset', () => {
+    delete process.env.PM_USE_MCP_CORE;
+    expect(isPmMcpCoreEnabled()).toBe(false);
+  });
+
+  it('is on when PM_USE_MCP_CORE=1', () => {
+    process.env.PM_USE_MCP_CORE = '1';
+    expect(isPmMcpCoreEnabled()).toBe(true);
+  });
+});
+
+describe('createStorageBackedCeoclawClient (JsonFileAdapter)', () => {
+  const dir = join(tmpdir(), `pm-pyrfor-core-${Date.now()}`);
+
+  afterEach(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  });
+
+  it('round-trips task via StorageAdapter (taskId contract)', async () => {
+    const { createStorage } = await import('@ceoclaw/pm-mcp-core');
+    const storage = createStorage({ backend: 'json', jsonDir: dir });
+    const project = await storage.createProject({ name: 'Core Project' });
+    const task = await storage.createTask({
+      projectId: project.id,
+      title: 'From core',
+      status: 'todo',
+    });
+
+    const client = await createStorageBackedCeoclawClient({
+      backend: 'json',
+      jsonDir: dir,
+    });
+
+    const got = await client.getTask(task.id);
+    expect(got.taskId).toBe(task.id);
+    expect(got.title).toBe('From core');
+
+    await client.updateStatus(task.id, 'done');
+    const listed = await client.listTasks({ status: 'done' });
+    expect(listed.some((t) => t.taskId === task.id)).toBe(true);
   });
 });
