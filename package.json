@@ -6,7 +6,8 @@
     "packages/engine",
     "packages/pm-mcp-core",
     "packages/id-doc-draft",
-    "packages/video-evidence-adapter"
+    "packages/video-evidence-adapter",
+    "packages/field-assistant"
   ],
   "scripts": {
     "dev": "next dev -p 3000",
