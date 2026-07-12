@@ -47,8 +47,7 @@
     "pdf-parse": "^2.4.5",
     "tsx": "^4.0.0",
     "ws": "^8.20.0",
-    "xlsx": "^0.18.5",
-    "@ceoclaw/pm-mcp-core": "workspace:*"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
