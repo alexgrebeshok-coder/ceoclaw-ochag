@@ -1,0 +1,47 @@
+import type { VideoFactEvent } from './types.js';
+
+/** Synthetic fixtures — aligned with @ceoclaw/id-doc-draft/src/fixtures.ts */
+export const shiftEvents: VideoFactEvent[] = [
+  {
+    event_id: 'ev-001',
+    shift_date: '2026-07-09',
+    start: '2026-07-09T08:00:00+05:00',
+    end: '2026-07-09T11:12:00+05:00',
+    machine_type: 'автогрейдер',
+    activity: 'планировка_грунта',
+    duration_h: 3.2,
+    confidence: 0.82,
+    clip_id: 'clip-grad-01',
+    station: 'ПК 12+00 – ПК 15+00',
+    task_id: 't-earthworks',
+    camera: 'cam-N1',
+  },
+  {
+    event_id: 'ev-002',
+    shift_date: '2026-07-09',
+    start: '2026-07-09T11:30:00+05:00',
+    end: '2026-07-09T13:36:00+05:00',
+    machine_type: 'каток',
+    activity: 'уплотнение_грунта',
+    duration_h: 2.1,
+    confidence: 0.78,
+    clip_id: 'clip-roll-01',
+    station: 'ПК 12+00 – ПК 15+00',
+    task_id: 't-earthworks',
+    camera: 'cam-N1',
+  },
+  {
+    event_id: 'ev-003',
+    shift_date: '2026-07-09',
+    start: '2026-07-09T09:10:00+05:00',
+    end: '2026-07-09T09:34:00+05:00',
+    machine_type: 'самосвал',
+    activity: 'разгрузка_материала',
+    duration_h: 0.4,
+    confidence: 0.7,
+    clip_id: 'clip-dump-01',
+    station: 'ПК 13+50',
+    task_id: 't-base',
+    camera: 'cam-S2',
+  },
+];
