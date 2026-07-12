@@ -1,3 +1,4 @@
 packages:
   - 'packages/engine'
   - 'packages/pm-mcp-core'
+  - 'packages/field-assistant'
