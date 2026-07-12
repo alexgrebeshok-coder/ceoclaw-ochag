@@ -45,3 +45,14 @@ describe('mapVideoFactEventToEvidence', () => {
     expect(new Set(records.map((r) => r.entityRef)).size).toBe(3);
   });
 });
+
+describe('entityRef и кириллица', () => {
+  it('разные русские activity дают разные entityRef', async () => {
+    const { buildEntityRef } = await import('../mapping.ts');
+    const base = { clip_id: 'c1', start: '2026-07-09T08:00:00+05:00' } as any;
+    const a = buildEntityRef({ ...base, activity: 'планировка грейдером' });
+    const b = buildEntityRef({ ...base, activity: 'уплотнение катком' });
+    expect(a).not.toBe(b);
+    expect(a).toContain('планировка');
+  });
+});

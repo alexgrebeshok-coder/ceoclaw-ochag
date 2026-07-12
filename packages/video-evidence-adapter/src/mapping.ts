@@ -11,8 +11,10 @@ export function buildIdempotencyKey(event: VideoFactEvent): string {
 /** Stable entityRef for Prisma @@unique([sourceType, entityType, entityRef]). */
 export function buildEntityRef(event: VideoFactEvent): string {
   const raw = buildIdempotencyKey(event);
+  // \p{L}\p{N} — не зачищать кириллицу: наши activity русские, ASCII-only slug
+  // коллапсировал разные виды работ в один ключ (ложная идемпотентность при POST)
   return raw
-    .replace(/[^a-zA-Z0-9|+:_\-.]/g, '_')
+    .replace(/[^\p{L}\p{N}|+:_\-.]/gu, '_')
     .slice(0, 240);
 }
 
