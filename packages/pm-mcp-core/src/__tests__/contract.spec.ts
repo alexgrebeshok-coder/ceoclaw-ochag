@@ -121,7 +121,7 @@ function createMockApiState() {
           priority: String(body.priority ?? 'medium'),
           dueDate: String(body.dueDate ?? new Date().toISOString().slice(0, 10)),
           estimatedHours: body.estimatedHours != null ? Number(body.estimatedHours) : 0,
-          actualCost: 0,
+          actualCost: body.actualCost != null ? Number(body.actualCost) : 0,
           assigneeId: (body.assigneeId as string) ?? null,
           assignee: body.assigneeId
             ? { id: String(body.assigneeId), name: 'Mock', initials: 'M' }
@@ -344,6 +344,18 @@ describe('StorageAdapter contract tests', () => {
           expect(task.projectId).toBe(project.id);
           expect(task.priority).toBe('high');
           expect(task.estimatedHours).toBe(8);
+        });
+
+        it('should forward actualHours on create (regression: was dropped from POST body)', async () => {
+          const project = await adapter.createProject({ name: 'ActualHours Test Project' });
+          const task = await adapter.createTask({
+            projectId: project.id,
+            title: 'Task w/ actual hours',
+            estimatedHours: 10,
+            actualHours: 3,
+          });
+
+          expect(task.actualHours).toBe(3);
         });
 
         it('should update task by id (JSON contract)', async () => {

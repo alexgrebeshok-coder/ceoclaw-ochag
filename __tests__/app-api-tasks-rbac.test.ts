@@ -140,6 +140,19 @@ describe("tasks write — granular RBAC pilot", () => {
     );
   });
 
+  it("EXEC create with estimatedHours/actualCost → forwarded to prisma.task.create (regression: was silently dropped)", async () => {
+    const res = await createTask(
+      postRequest({ ...validTaskBody, estimatedHours: 8, actualCost: 3 })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mocks.taskCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ estimatedHours: 8, actualCost: 3 }),
+      })
+    );
+  });
+
   it("MEMBER create → 403 (coarse MANAGE_TASKS passed, granular blocks)", async () => {
     mocks.authorizeRequest.mockResolvedValue(authContext(MEMBER, "MEMBER") as never);
     mocks.canPerform.mockResolvedValue(false);

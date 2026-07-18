@@ -16,6 +16,8 @@ export const createTaskSchema = z.object({
   status: taskStatusSchema.optional(),
   priority: taskPrioritySchema.optional(),
   order: z.coerce.number().int().min(0).optional(),
+  estimatedHours: z.coerce.number().finite().nonnegative().optional(),
+  actualCost: z.coerce.number().finite().nonnegative().optional(),
 });
 
 export const updateTaskSchema = z.object({

@@ -169,8 +169,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return parsed;
     }
 
-    const { assigneeId, description, dueDate, order, priority, projectId, status, title } =
-      parsed;
+    const {
+      assigneeId,
+      description,
+      dueDate,
+      order,
+      priority,
+      projectId,
+      status,
+      title,
+      estimatedHours,
+      actualCost,
+    } = parsed;
     const normalizedStatus = normalizeTaskStatus(status) ?? "todo";
 
     const maxOrder = await prisma.task.aggregate({
@@ -198,6 +208,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               : 0,
         priority: priority ?? "medium",
         order: order ?? (maxOrder._max?.order ?? -1) + 1,
+        ...(estimatedHours !== undefined && { estimatedHours }),
+        ...(actualCost !== undefined && { actualCost }),
         updatedAt: new Date(),
       },
       include: {

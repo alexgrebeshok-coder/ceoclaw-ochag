@@ -173,6 +173,7 @@ export class CeoclawApiAdapter implements StorageAdapter {
       priority: input.priority ?? 'medium',
       dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // +7 days
       estimatedHours: input.estimatedHours ?? 0,
+      actualCost: input.actualHours ?? 0, // API uses actualCost, matches updateTask's mapping
       assigneeId: null, // TODO: find-or-create TeamMember from input.assignee
     };
 

@@ -173,6 +173,59 @@ export async function saveEvmSnapshot(projectId: string, snapshotDate = new Date
   };
 }
 
+/**
+ * Record an explicit EVM data point (pv/ev/ac/bac supplied by the caller, e.g. the
+ * pm-mcp-core CeoclawApiAdapter) into the same EvmSnapshot table `getEvmHistory` reads —
+ * as opposed to `saveEvmSnapshot`, which derives pv/ev/ac/bac from task costs.
+ */
+export async function recordEvmSnapshot(
+  projectId: string,
+  date: Date,
+  values: { pv: number; ev: number; ac: number; bac: number }
+) {
+  const normalizedDate = startOfDay(date);
+  const metrics = calculateEVMFromValues({
+    BAC: values.bac,
+    PV: values.pv,
+    EV: values.ev,
+    AC: values.ac,
+  });
+
+  const snapshot = await prisma.evmSnapshot.upsert({
+    where: {
+      projectId_date: {
+        projectId,
+        date: normalizedDate,
+      },
+    },
+    update: {
+      bac: metrics.BAC,
+      pv: metrics.PV,
+      ev: metrics.EV,
+      ac: metrics.AC,
+      cpi: metrics.CPI,
+      spi: metrics.SPI,
+      eac: metrics.EAC,
+      tcpi: metrics.TCPI,
+    },
+    create: {
+      id: `evm-record-${normalizedDate.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      projectId,
+      date: normalizedDate,
+      bac: metrics.BAC,
+      pv: metrics.PV,
+      ev: metrics.EV,
+      ac: metrics.AC,
+      cpi: metrics.CPI,
+      spi: metrics.SPI,
+      eac: metrics.EAC,
+      tcpi: metrics.TCPI,
+    },
+  });
+
+  return { snapshot, metrics };
+}
+
 export async function getEvmHistory(
   projectId: string,
   options?: { fromDate?: Date; toDate?: Date }
