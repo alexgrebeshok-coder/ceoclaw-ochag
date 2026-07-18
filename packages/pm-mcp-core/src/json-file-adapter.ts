@@ -27,7 +27,7 @@ import { normalizeTaskId } from './normalize.js';
 
 // ── Storage Directory ─────────────────────────────────────────────────────────
 
-const DEFAULT_PM_DIR = join(homedir(), '.freeclaude', 'pm');
+export const DEFAULT_PM_DIR = join(homedir(), '.freeclaude', 'pm');
 
 function ensureDir(dir: string): void {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
