@@ -45,7 +45,7 @@ export function isPmMcpCoreEnabled(env: NodeJS.ProcessEnv = process.env): boolea
 
 /**
  * Build a CeoclawMcpClient on top of `@ceoclaw/pm-mcp-core` StorageAdapter.
- * Uses PM_STORAGE_BACKEND (default json). Does not change default tool wiring —
+ * Uses PM_STORAGE_BACKEND (default api/postgres). Does not change default tool wiring —
  * callers must opt in via PM_USE_MCP_CORE + this factory.
  *
  * Note: listTasks without projectId is a best-effort scan across projects

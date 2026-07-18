@@ -38,21 +38,27 @@ describe('createStorage factory', () => {
     }
   });
 
-  describe('default behavior (json)', () => {
-    it('should return JsonFileAdapter when PM_STORAGE_BACKEND is unset', () => {
+  describe('default behavior (api/postgres, phase 3 cutover)', () => {
+    it('should return CeoclawApiAdapter when PM_STORAGE_BACKEND is unset (with API creds)', () => {
+      process.env.CEOCLAW_API_KEY = 'test-key';
+      process.env.CEOCLAW_WORKSPACE_ID = 'test-workspace';
       const storage = createStorage();
-      expect(storage).toBeInstanceOf(JsonFileAdapter);
+      expect(storage).toBeInstanceOf(CeoclawApiAdapter);
     });
 
-    it('should return JsonFileAdapter when PM_STORAGE_BACKEND=json', () => {
+    it('should throw when PM_STORAGE_BACKEND is unset and API creds are missing', () => {
+      expect(() => createStorage()).toThrow('CEOCLAW_API_KEY');
+    });
+
+    it('should return JsonFileAdapter when PM_STORAGE_BACKEND=json (explicit opt-out)', () => {
       process.env.PM_STORAGE_BACKEND = 'json';
       const storage = createStorage();
       expect(storage).toBeInstanceOf(JsonFileAdapter);
     });
 
-    it('should use custom jsonDir when provided', () => {
+    it('should use custom jsonDir when provided with explicit json backend', () => {
       const customDir = join(tmpdir(), `pm-custom-${Date.now()}`);
-      const storage = createStorage({ jsonDir: customDir });
+      const storage = createStorage({ backend: 'json', jsonDir: customDir });
       expect(storage).toBeInstanceOf(JsonFileAdapter);
     });
   });

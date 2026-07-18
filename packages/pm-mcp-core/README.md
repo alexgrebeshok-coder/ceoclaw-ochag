@@ -4,7 +4,7 @@
 
 ## Status
 
-**🟡 Phase 2 (Dual-write + consolidation)** — DualAdapter + consolidated handler modules. Default `json` behavior preserved.
+**🟢 Phase 3 (cutover)** — default backend switched `json` → `api` (Postgres via CEOClaw REST API). `json`/`dual` still available via explicit `PM_STORAGE_BACKEND`. No migration CLI exists yet — pre-cutover JSON history (`~/.freeclaude/pm/*.json`) is NOT auto-imported into Postgres; only new writes after cutover land in the API. See "Migration status" below before relying on the default in an environment with existing JSON data.
 
 ## What It Provides
 
@@ -25,17 +25,29 @@ Ported byte-for-byte from standalone MCP: CPI, SPI, EAC, ETC, health (🟢/🟡/
 ### 4. PM_STORAGE_BACKEND Flag
 
 Environment variable controls backend:
-- `json` (default) — JsonFileAdapter, current behavior
-- `api` — CeoclawApiAdapter, requires CEOCLAW_API_URL + CEOCLAW_API_KEY
+- `api` (default) — CeoclawApiAdapter, requires CEOCLAW_API_KEY + CEOCLAW_WORKSPACE_ID (CEOCLAW_API_URL optional, defaults to `http://localhost:3000`)
+- `json` — JsonFileAdapter, legacy `~/.freeclaude/pm/*.json` behavior (explicit opt-in)
 - `dual` — DualAdapter: writes json + api (best-effort), reads json, structured report log
 
-## Phase 2 scope (this branch)
+### Migration status (as of phase 3 cutover)
 
+There is **no migration/import script** in this package. `CeoclawApiAdapter` only talks to the
+REST API (create/read/update via HTTP) — it never reads the JSON files, and `DualAdapter` only
+mirrors *new* writes going forward (json stays the read path there too). Practical implication:
+flipping the default to `api` does not backfill history — any project/task/EVM data that only
+exists in `~/.freeclaude/pm/*.json` from a prior `json`/unset-default run stays invisible to the
+API-backed dashboard until a real migration script is written and run by hand. Environments that
+still need the legacy JSON data must either keep `PM_STORAGE_BACKEND=json`/`dual` explicitly, or
+get a one-time import script (not built yet) run before switching.
+
+## Phase 3 scope (this branch)
+
+- ✅ Cutover default → `api` (`createStorage()` with no options/env now returns `CeoclawApiAdapter`)
 - ✅ DualAdapter (`PM_STORAGE_BACKEND=dual`)
 - ✅ Consolidated handlers: `standalone`, `inprocess`, `bidi` subpath exports
 - ✅ Contract + dual adapter tests
-- ✅ Pyrfor bridge accepts `dual` backend when `PM_USE_MCP_CORE=1`
-- 🔜 Migration CLI, cutover default → `api` (phase 3)
+- ✅ Pyrfor bridge accepts `dual`/`api` backend when `PM_USE_MCP_CORE=1`
+- 🔜 Migration CLI (one-time JSON → Postgres backfill) — not built
 
 ## Phase 0 / F0 skeleton (phase 1)
 
@@ -57,7 +69,7 @@ This skeleton includes:
 ```typescript
 import { createStorage, JsonFileAdapter } from '@ceoclaw/pm-mcp-core';
 
-// Reads PM_STORAGE_BACKEND env, defaults to 'json' (current behavior)
+// Reads PM_STORAGE_BACKEND env, defaults to 'api' (Postgres via CEOClaw REST)
 const storage = createStorage();
 
 // Explicit
