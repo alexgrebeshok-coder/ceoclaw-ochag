@@ -252,6 +252,14 @@ export async function PUT(request: NextRequest, { params }: RouteContext): Promi
   }
 }
 
+// PATCH — alias for PUT. updateTaskSchema is already all-optional (partial update),
+// so PUT here never was a full-replace; PATCH is just the correct verb for the same
+// handler (same pattern as app/api/risks/[id]/route.ts). Fixes CeoclawApiAdapter.updateTask
+// (packages/pm-mcp-core/src/api-adapter.ts) getting a 405 against the live API.
+export async function PATCH(request: NextRequest, context: RouteContext): Promise<NextResponse> {
+  return PUT(request, context);
+}
+
 export async function DELETE(_request: NextRequest, { params }: RouteContext): Promise<NextResponse> {
   const authResult = await authorizeRequest(_request, {
     permission: "VIEW_TASKS",

@@ -56,7 +56,7 @@ vi.mock("@/lib/server/runtime-mode", () => ({
 }));
 
 import { POST as createTask } from "@/app/api/tasks/route";
-import { PUT as updateTask, DELETE as deleteTask } from "@/app/api/tasks/[id]/route";
+import { PUT as updateTask, PATCH as patchTask, DELETE as deleteTask } from "@/app/api/tasks/[id]/route";
 
 const EXEC = "exec-user-1";
 const MEMBER = "member-user-1";
@@ -201,6 +201,20 @@ describe("tasks write — granular RBAC pilot", () => {
         actorId: EXEC,
       })
     );
+  });
+
+  it("PATCH: EXEC → 200 (regression: CeoclawApiAdapter.updateTask sends PATCH, route must not 405)", async () => {
+    const req = new NextRequest(
+      new Request("http://localhost/api/tasks/task-1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "in_progress" }),
+      })
+    );
+    const res = await patchTask(req, context("task-1"));
+
+    expect(res.status).toBe(200);
+    expect(mocks.taskUpdate).toHaveBeenCalled();
   });
 
   it("DELETE: MEMBER → 403; EXEC → 200 + audit before delete", async () => {

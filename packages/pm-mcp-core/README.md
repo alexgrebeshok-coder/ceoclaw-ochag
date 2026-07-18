@@ -53,12 +53,14 @@ equivalent) is run by hand. Environments that still need the legacy JSON data mu
   already sending) was also being lost server-side pre-existing to this pass. Both fields are
   now accepted and persisted on create.
 
-**New gap found while verifying (not fixed here, tracked for later):**
-- `CeoclawApiAdapter.updateTask` PATCHes `/api/tasks/:id`, but `app/api/tasks/[id]/route.ts`
-  only exports `GET`/`PUT`/`DELETE` — no `PATCH` handler. Any real `updateTask` call against a
-  live server 405s today. Out of scope for this pass (asked to fix `createTask`, not
-  `updateTask`); needs its own fix + test before a live `pm-backfill --apply` or any live
-  `updateTask` traffic through the `api` backend.
+**Gaps closed (later pass, `auto/pm-postgres-default-0718`):**
+- ~~`CeoclawApiAdapter.updateTask` PATCHes `/api/tasks/:id`, but `app/api/tasks/[id]/route.ts`
+  only exports `GET`/`PUT`/`DELETE`~~ — fixed: `route.ts` now also exports `PATCH`, delegating
+  to the same `PUT` handler (same alias pattern as `app/api/risks/[id]/route.ts`). No route
+  behavior changed — `updateTaskSchema` was already all-optional (partial update), so `PUT`
+  never was a strict full-replace; `PATCH` is just the correct verb for the same handler. Real
+  `updateTask` calls against a live server no longer 405. Regression test:
+  `__tests__/app-api-tasks-rbac.test.ts` ("PATCH: EXEC → 200").
 
 **`pm-backfill` CLI** (`src/cli/backfill.ts`, exported functions `runBackfill`/`parseArgs`):
 reads `projects.json`/`tasks.json`/`evm.json` from a JSON storage dir (default same as
@@ -105,8 +107,8 @@ pnpm exec tsx packages/pm-mcp-core/src/cli/backfill.ts --dir ~/.freeclaude/pm --
   fixtures/mock adapter; 🔜 not yet run against a live environment
 - ✅ `POST /api/evm/record` implemented + `createTask` actualHours/estimatedHours forwarding
   fixed (previously undocumented server-side drop) — see "Migration status" above
-- 🔜 `updateTask` PATCH vs. `PUT`-only route mismatch (found while verifying the above, not
-  fixed) — see "New gap found" under "Migration status"
+- ✅ `updateTask` PATCH vs. `PUT`-only route mismatch — fixed (`PATCH` alias added to
+  `app/api/tasks/[id]/route.ts`) — see "Migration status" above
 
 ## Phase 0 / F0 skeleton (phase 1)
 
